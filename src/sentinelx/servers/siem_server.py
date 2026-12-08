@@ -47,5 +47,32 @@ def get_events_by_ip(ip: str) -> dict:
     return {"ip": ip, "count": len(matches), "events": matches}
 
 
+@mcp.resource(
+    "siem://events/summary",
+    name="Authentication Event Summary",
+    description="A read-only summary of authentication event counts.",
+    mime_type="application/json",
+)
+def get_event_summary() -> str:
+    """Provide an at-a-glance summary of authentication outcomes."""
+    return json.dumps(count_events(), indent=2)
+
+
+@mcp.prompt(
+    name="investigate_ip",
+    title="Investigate a source IP",
+    description="Create a cautious investigation checklist for a source IP.",
+)
+def investigate_ip(ip: str) -> str:
+    """Guide an investigation using the SIEM's available evidence."""
+    return (
+        f"Investigate login activity from source IP {ip}. "
+        "Use the get_events_by_ip tool to retrieve matching events. "
+        "Summarize the time range, attempted users, and successful or failed "
+        "logins. Separate facts found in the events from hypotheses, and "
+        "do not claim malicious intent based only on repeated failures."
+    )
+
+
 if __name__ == "__main__":
     mcp.run()  # no argument = stdio transport

@@ -1,2 +1,3 @@
-def main() -> None:
-    print("Hello from sentinelx!")
+from sentinelx.host import main
+
+__all__ = ["main"]
