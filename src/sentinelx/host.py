@@ -2,7 +2,9 @@
 
 import argparse
 import asyncio
+import ipaddress
 import json
+import os
 import sys
 from contextlib import AsyncExitStack
 from datetime import datetime, timezone
@@ -11,6 +13,8 @@ from typing import Any
 
 from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
+
+from sentinelx.agent import run_investigation
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SERVER_SCRIPTS = {
@@ -143,12 +147,61 @@ async def call_tool(
     return format_tool_result(result), not result.is_error
 
 
+def validate_agent_tool_arguments(
+    server_name: str,
+    tool_name: str,
+    arguments: dict[str, Any],
+    input_schema: dict[str, Any],
+) -> None:
+    """Validate model-generated tool requests against host policy and MCP schema."""
+    if tool_name not in ALLOWED_TOOLS.get(server_name, frozenset()):
+        raise PermissionError(f"Tool {tool_name!r} is not allowed for {server_name}.")
+    if not isinstance(arguments, dict):
+        raise ValueError("Tool arguments must be a JSON object.")
+
+    properties = input_schema.get("properties", {})
+    required = input_schema.get("required", [])
+    if not isinstance(properties, dict) or not isinstance(required, list):
+        raise ValueError("The server advertised an invalid input schema.")
+    if set(arguments) - set(properties):
+        raise ValueError("Tool arguments include fields not declared by the server.")
+    if set(required) - set(arguments):
+        raise ValueError("Tool arguments are missing required fields.")
+
+    expected_types = {
+        "string": str,
+        "integer": int,
+        "number": (int, float),
+        "boolean": bool,
+        "object": dict,
+        "array": list,
+    }
+    for key, value in arguments.items():
+        property_schema = properties[key]
+        expected_type = expected_types.get(property_schema.get("type"))
+        if expected_type is not None and (
+            not isinstance(value, expected_type)
+            or isinstance(value, bool) and expected_type in (int, (int, float))
+        ):
+            raise ValueError(f"Argument {key!r} has the wrong type.")
+        if property_schema.get("type") == "string" and not value.strip():
+            raise ValueError(f"Argument {key!r} must not be empty.")
+
+    if tool_name in IP_TOOLS:
+        ip = arguments.get("ip")
+        if not isinstance(ip, str):
+            raise ValueError("IP lookup tools require a string 'ip' argument.")
+        if not isinstance(ipaddress.ip_address(ip), ipaddress.IPv4Address):
+            raise ValueError("These mock tools accept IPv4 addresses only.")
+
+
 async def run_host(
     *,
     list_tools: bool,
     tool_name: str | None,
     arguments: dict[str, str],
     investigate_ip: str | None = None,
+    agent_request: str | None = None,
 ) -> int:
     """Connect to all configured local MCP servers, discover, and call approved tools."""
     async with AsyncExitStack() as stack:
@@ -188,6 +241,99 @@ async def run_host(
                 if server_tool.description:
                     print(f"  {server_tool.description}")
             return 0
+
+        if agent_request is not None:
+            model_name = os.environ.get("SENTINELX_OLLAMA_MODEL", "qwen2.5:3b")
+            available_tools = [
+                {
+                    "name": tool.name,
+                    "server": server_name,
+                    "description": tool.description or "",
+                    "input_schema": tool.input_schema,
+                }
+                for tool_name_found, (server_name, _, tool) in tools.items()
+                if tool_name_found in ALLOWED_TOOLS.get(server_name, frozenset())
+            ]
+
+            async def execute_agent_tool(
+                selected_tool: str,
+                selected_arguments: dict[str, Any],
+            ) -> dict[str, Any]:
+                tool_entry = tools.get(selected_tool)
+                if tool_entry is None:
+                    write_audit_record(
+                        "tool_call_denied",
+                        selected_tool,
+                        selected_arguments if isinstance(selected_arguments, dict) else {},
+                        error="Tool is not available from a connected server.",
+                    )
+                    return {
+                        "tool": selected_tool,
+                        "success": False,
+                        "error": "Tool is not available from a connected server.",
+                    }
+
+                server_name, session, server_tool = tool_entry
+                try:
+                    validate_agent_tool_arguments(
+                        server_name,
+                        selected_tool,
+                        selected_arguments,
+                        server_tool.input_schema,
+                    )
+                except (PermissionError, ValueError, TypeError) as error:
+                    write_audit_record(
+                        "tool_call_denied",
+                        selected_tool,
+                        selected_arguments if isinstance(selected_arguments, dict) else {},
+                        server_name=server_name,
+                        error=str(error),
+                    )
+                    return {
+                        "tool": selected_tool,
+                        "server": server_name,
+                        "success": False,
+                        "error": str(error),
+                    }
+
+                result, succeeded = await call_tool(
+                    session,
+                    server_name,
+                    selected_tool,
+                    selected_arguments,
+                )
+                return {
+                    "tool": selected_tool,
+                    "server": server_name,
+                    "arguments": selected_arguments,
+                    "success": succeeded,
+                    "result": result,
+                }
+
+            investigation = await run_investigation(
+                agent_request,
+                available_tools,
+                execute_agent_tool,
+                model_name=model_name,
+            )
+            print(
+                json.dumps(
+                    {
+                        "report": investigation["report"],
+                        "steps": investigation["steps"],
+                        "evidence": investigation["evidence"],
+                        "pending_actions": investigation["pending_actions"],
+                    },
+                    indent=2,
+                )
+            )
+            print(f"\nAudit log: {AUDIT_LOG}")
+            return (
+                0
+                if not investigation["pending_actions"]
+                and all(item.get("success", False) for item in investigation["evidence"])
+                else 1
+            )
 
         requests = (
             [
@@ -268,6 +414,11 @@ def main() -> int:
         metavar="IP",
         help="query all mock data sources for one IP and look up matched users",
     )
+    mode.add_argument(
+        "--agent",
+        metavar="REQUEST",
+        help="use the local Ollama model to plan a bounded investigation",
+    )
     parser.add_argument("--ip", help="IP address for a lookup tool")
     parser.add_argument("--username", help="username for lookup_user_endpoint")
     args = parser.parse_args()
@@ -288,6 +439,18 @@ def main() -> int:
                 tool_name=None,
                 arguments={},
                 investigate_ip=args.investigate_ip,
+            )
+        )
+
+    if args.agent is not None:
+        if args.ip is not None or args.username is not None:
+            parser.error("--ip and --username cannot be combined with --agent.")
+        return asyncio.run(
+            run_host(
+                list_tools=False,
+                tool_name=None,
+                arguments={},
+                agent_request=args.agent,
             )
         )
 

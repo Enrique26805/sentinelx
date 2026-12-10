@@ -8,6 +8,7 @@ from unittest.mock import patch
 from sentinelx.host import (
     extract_usernames,
     format_tool_result,
+    validate_agent_tool_arguments,
     validate_tool_request,
     write_audit_record,
 )
@@ -40,6 +41,54 @@ class HostTests(unittest.TestCase):
     def test_username_is_required_for_endpoint_lookup(self) -> None:
         with self.assertRaises(ValueError):
             validate_tool_request("lookup_user_endpoint")
+
+    def test_agent_tool_arguments_match_server_schema(self) -> None:
+        schema = {
+            "type": "object",
+            "properties": {"ip": {"type": "string"}},
+            "required": ["ip"],
+        }
+
+        validate_agent_tool_arguments(
+            "sentinelx-siem",
+            "get_events_by_ip",
+            {"ip": "203.0.113.45"},
+            schema,
+        )
+
+    def test_agent_cannot_call_unapproved_tool_or_send_extra_arguments(self) -> None:
+        schema = {
+            "type": "object",
+            "properties": {"ip": {"type": "string"}},
+            "required": ["ip"],
+        }
+        with self.assertRaises(PermissionError):
+            validate_agent_tool_arguments(
+                "sentinelx-siem",
+                "delete_logs",
+                {},
+                {"type": "object", "properties": {}, "required": []},
+            )
+        with self.assertRaises(ValueError):
+            validate_agent_tool_arguments(
+                "sentinelx-siem",
+                "get_events_by_ip",
+                {"ip": "203.0.113.45", "extra": "value"},
+                schema,
+            )
+
+    def test_agent_ip_must_be_valid_ipv4(self) -> None:
+        with self.assertRaises(ValueError):
+            validate_agent_tool_arguments(
+                "sentinelx-siem",
+                "get_events_by_ip",
+                {"ip": "not-an-ip"},
+                {
+                    "type": "object",
+                    "properties": {"ip": {"type": "string"}},
+                    "required": ["ip"],
+                },
+            )
 
     def test_format_tool_result_decodes_json_text(self) -> None:
         result = SimpleNamespace(
