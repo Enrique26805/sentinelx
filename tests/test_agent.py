@@ -1,11 +1,11 @@
 import unittest
-from typing import Any
 from types import SimpleNamespace
+from typing import Any
 
 from sentinelx.agent import (
     ToolDecision,
-    build_evidence_hypotheses,
     build_evidence_facts,
+    build_evidence_hypotheses,
     build_investigation_graph,
     build_recommended_actions,
     requested_tool_actions,

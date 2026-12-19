@@ -1,7 +1,7 @@
 [project]
 name = "sentinelx"
 version = "0.1.0"
-description = "Add your description here"
+description = "Learning project: an AI-assisted SOC investigation agent that uses MCP servers over synthetic security data"
 readme = "README.md"
 authors = [
     { name = "Enrique Dias", email = "enriquedias26805@gmail.com" }
@@ -19,3 +19,21 @@ sentinelx = "sentinelx:main"
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+# E/W: pycodestyle style errors, F: pyflakes (unused imports, undefined names),
+# I: import sorting, B: bugbear (likely bugs), UP: pyupgrade (modern syntax)
+select = ["E", "W", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

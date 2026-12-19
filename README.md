@@ -4,6 +4,20 @@ SentinelX is a learning project for building an AI-assisted Security Operations
 Center (SOC). It currently uses fictional authentication events and local MCP
 servers; it does not connect to a real organization's systems or threat feeds.
 
+## Development checks
+
+Run the same checks that CI runs on every push and pull request:
+
+```powershell
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked pytest
+```
+
+`ruff format .` rewrites files to the project style, and `ruff check . --fix`
+fixes the lint problems that can be fixed automatically. The workflow lives in
+`.github/workflows/ci.yml`.
+
 ## Run the MCP Inspector
 
 From the project folder:

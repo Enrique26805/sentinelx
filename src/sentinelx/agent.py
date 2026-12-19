@@ -1,9 +1,9 @@
 """Bounded LangGraph workflow for evidence-based security investigations."""
 
-from collections.abc import Awaitable, Callable
-from collections import Counter
 import ipaddress
 import re
+from collections import Counter
+from collections.abc import Awaitable, Callable
 from typing import Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -93,9 +93,7 @@ def requested_tool_actions(
                     if isinstance(item.get("result"), dict)
                     else []
                 )
-                if isinstance(event, dict)
-                and isinstance(event.get("user"), str)
-                and event["user"]
+                if isinstance(event, dict) and isinstance(event.get("user"), str) and event["user"]
             }
         )
         required.extend(
@@ -142,11 +140,13 @@ def summarize_evidence_for_planner(evidence: list[dict[str, Any]]) -> list[dict[
             ]
             summary["result_summary"] = {
                 "event_count": len(events),
-                "outcomes": dict(Counter(
-                    event.get("outcome")
-                    for event in events
-                    if isinstance(event, dict) and isinstance(event.get("outcome"), str)
-                )),
+                "outcomes": dict(
+                    Counter(
+                        event.get("outcome")
+                        for event in events
+                        if isinstance(event, dict) and isinstance(event.get("outcome"), str)
+                    )
+                ),
                 "users": sorted(
                     {
                         event["user"]
@@ -203,7 +203,10 @@ def build_evidence_facts(evidence: list[dict[str, Any]]) -> list[str]:
                 }
             )
             if users:
-                facts.append(f"The matching events name these user accounts: {', '.join(users)}. Source: {source}.")
+                facts.append(
+                    "The matching events name these user accounts: "
+                    f"{', '.join(users)}. Source: {source}."
+                )
             timestamps = [
                 event["timestamp"]
                 for event in events
@@ -332,7 +335,8 @@ def build_recommended_actions(evidence: list[dict[str, Any]]) -> list[str]:
         )
     if not actions:
         actions.append(
-            "Corroborate the available evidence with authoritative sources before drawing conclusions."
+            "Corroborate the available evidence with authoritative sources "
+            "before drawing conclusions."
         )
     actions.append(
         "Treat SentinelX source data as simulated test data; do not take production response "
@@ -378,7 +382,11 @@ def build_investigation_graph(
                     f"Evidence collected so far:\n"
                     f"{summarize_evidence_for_planner(state['evidence'])}\n\n"
                     f"Required lookups still pending:\n"
-                    f"{requested_tool_actions(state['request'], state['evidence'], state['available_tools'])}",
+                    + str(
+                        requested_tool_actions(
+                            state["request"], state["evidence"], state["available_tools"]
+                        )
+                    ),
                 ),
             ]
         )

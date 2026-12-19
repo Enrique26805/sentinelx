@@ -10,13 +10,13 @@ Run from the project folder:
 
 import json
 import random
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from sentinelx.synthetic.company import ATTACKER_IPS, EMPLOYEES, HOME_IPS, WORKSTATION_IPS
 
 SEED = 42  # fixed seed: the "random" data is identical every run
-START = datetime(2026, 10, 5, tzinfo=timezone.utc)  # Monday, 5 Oct 2026
+START = datetime(2026, 10, 5, tzinfo=UTC)  # Monday, 5 Oct 2026
 DAYS = 7
 OUTPUT_DIR = Path("data/siem")
 
@@ -62,7 +62,7 @@ def normal_activity(rng):
 def brute_force_attack(rng):
     """Scenario 1: many password guesses against ONE account, then a success."""
     ip = ATTACKER_IPS["brute_force"]
-    when = datetime(2026, 10, 7, 20, 44, 0, tzinfo=timezone.utc)  # 02:14 on 8 Oct, India time
+    when = datetime(2026, 10, 7, 20, 44, 0, tzinfo=UTC)  # 02:14 on 8 Oct, India time
     events = []
     for _ in range(40):
         events.append(make_event(rng, when, "vpn-gw-01", "jsmith", ip, "failure", "bad_password"))
@@ -74,7 +74,7 @@ def brute_force_attack(rng):
 def password_spray_attack(rng):
     """Scenario 2: ONE common password tried against MANY accounts, slowly."""
     ip = ATTACKER_IPS["password_spray"]
-    when = datetime(2026, 10, 9, 18, 0, 0, tzinfo=timezone.utc)
+    when = datetime(2026, 10, 9, 18, 0, 0, tzinfo=UTC)
     targets = list(EMPLOYEES) + ["admin", "test", "backup"]  # last three don't exist
     events = []
     for user in targets:
