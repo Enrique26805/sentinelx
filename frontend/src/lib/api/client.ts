@@ -7,6 +7,11 @@
  */
 
 import type {
+  Approval,
+  ApprovalDecision,
+  AuditEvent,
+  CaseFile,
+  CaseSummary,
   Alert,
   AlertListResponse,
   AlertQuery,
@@ -48,4 +53,12 @@ export interface SentinelApi {
   getAnomalies(): Promise<AnomalyReport | null>;
   /** Look one indicator up, or null if this backend does not offer lookups yet. */
   lookupIndicator(type: IndicatorType, value: string): Promise<IntelResult | null>;
+  /** Response actions waiting for (or past) a human decision. */
+  listApprovals(status?: Approval["status"]): Promise<Approval[]>;
+  /** Record a decision. Needs an admin identity; nothing is executed by SentinelX. */
+  decideApproval(id: string, decision: ApprovalDecision): Promise<Approval>;
+  listCases(): Promise<CaseSummary[]>;
+  getCase(id: string): Promise<CaseFile | null>;
+  /** The audit log, newest first, or null if this identity may not read it (admins only). */
+  listAudit(limit?: number): Promise<AuditEvent[] | null>;
 }

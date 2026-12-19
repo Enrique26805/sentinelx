@@ -20,6 +20,7 @@ import {
   alertRef,
   incidentRef,
   investigationRef,
+  type CaseFile,
   type Incident,
   type InvestigationSummary,
 } from "@/lib/api/types";
@@ -59,6 +60,7 @@ async function IncidentDetail({ params }: { params: Params }) {
     api.listInvestigations({ incidentId: id }),
   ]);
   if (!incident) notFound();
+  const caseFile = incident.case_ref ? await api.getCase(incident.case_ref) : null;
 
   return (
     <div className="space-y-5">
@@ -73,6 +75,7 @@ async function IncidentDetail({ params }: { params: Params }) {
           </Card>
         </div>
         <div className="space-y-5">
+          {caseFile ? <CaseFileCard caseFile={caseFile} /> : null}
           <Investigations incident={incident} investigations={investigations.items} />
           <AttackCoverage incident={incident} />
           <Entities incident={incident} />
@@ -107,6 +110,45 @@ function IncidentHeader({ incident }: { incident: Incident }) {
       </div>
       <IncidentControls incident={incident} />
     </section>
+  );
+}
+
+/**
+ * The case file in the incident response store (the MCP server's record),
+ * with the response actions waiting for a decision.
+ */
+function CaseFileCard({ caseFile }: { caseFile: CaseFile }) {
+  const pending = caseFile.approvals.filter((a) => a.status === "pending").length;
+  return (
+    <Card
+      title={`Case file ${caseFile.id}`}
+      actions={
+        <Link href="/approvals" className="text-xs text-accent hover:underline">
+          {pending ? `${pending} waiting for approval` : "Approvals"}
+        </Link>
+      }
+    >
+      <div className="space-y-3 text-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <SeverityBadge severity={caseFile.severity} />
+          <StatusPill status={caseFile.status} />
+          <span className="text-xs text-ink-3">
+            {caseFile.evidence.length} evidence · {caseFile.approvals.length} proposed actions
+          </span>
+        </div>
+        {caseFile.severity_rationale ? <p className="text-xs text-ink-3">{caseFile.severity_rationale}</p> : null}
+        <ul className="space-y-1.5 border-t border-line pt-3">
+          {caseFile.notes.slice(-4).map((n, i) => (
+            <li key={i} className="text-xs">
+              <span className="text-ink-3">
+                {formatDateTime(n.created_at)} · {n.author}:{" "}
+              </span>
+              <span className="text-ink-2">{n.note}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Card>
   );
 }
 

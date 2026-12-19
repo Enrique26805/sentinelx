@@ -1,8 +1,8 @@
 # SentinelX analyst dashboard
 
 The web interface for SentinelX: an overview, the alert queue, incidents,
-live investigations by the engine or the AI agent, and anomaly and
-threat-intelligence panels.
+live investigations by the engine or the AI agent, approvals for proposed
+response actions, anomaly and threat-intelligence panels, and the audit log.
 
 Built with [Next.js](https://nextjs.org/) (App Router, React Server
 Components), TypeScript and Tailwind CSS. All data is synthetic.
@@ -37,6 +37,7 @@ for the dashboard and pass it too:
 ```bash
 # from the repository root
 uv run --locked python -m sentinelx.backend create-key --name dashboard --role analyst
+# use --role admin instead to decide approvals and read the audit log
 # then, in frontend/
 SENTINELX_API_URL=http://127.0.0.1:8000 SENTINELX_API_KEY=sx_... npm run dev
 ```

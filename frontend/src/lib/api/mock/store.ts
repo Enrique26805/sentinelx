@@ -13,6 +13,11 @@ import type {
   Incident,
   IncidentSummary,
   IncidentUpdate,
+  Approval,
+  ApprovalDecision,
+  AuditEvent,
+  CaseFile,
+  CaseSummary,
   Investigation,
   InvestigationCreate,
   InvestigationSummary,
@@ -23,8 +28,11 @@ import type {
 import { MOCK_ALERTS } from "./alerts";
 import { MOCK_INCIDENTS, MOCK_NOTES } from "./incidents";
 import { MOCK_INVESTIGATIONS, pickTemplate, replayAt, toSummary, type Replay } from "./investigations";
+import { MOCK_APPROVALS, MOCK_AUDIT, MOCK_CASES } from "./cases";
 
 export class NotFoundError extends Error {}
+/** Same meaning as the backend's 409: the approval was already decided. */
+export class ConflictError extends Error {}
 
 export class MockStore {
   private alerts: Alert[] = structuredClone(MOCK_ALERTS);
@@ -35,10 +43,62 @@ export class MockStore {
   private replays = new Map<number, { replay: Replay; body: InvestigationCreate }>();
   private nextInvestigationId = Math.max(...MOCK_INVESTIGATIONS.map((i) => i.id)) + 1;
 
+  private approvals: Approval[] = structuredClone(MOCK_APPROVALS);
+  private cases: CaseFile[] = structuredClone(MOCK_CASES);
+  private audit: AuditEvent[] = structuredClone(MOCK_AUDIT);
+
   constructor(
     private now: () => string = () => new Date().toISOString(),
     private nowMs: () => number = () => Date.now(),
   ) {}
+
+  approvalList(status?: Approval["status"]): Approval[] {
+    return structuredClone(this.approvals.filter((a) => !status || a.status === status));
+  }
+
+  /** Like the backend: only a pending approval can be decided, and it is audited. */
+  decide(id: string, decision: ApprovalDecision, actor: string): Approval {
+    const approval = this.approvals.find((a) => a.id === id);
+    if (!approval) throw new NotFoundError(`Approval ${id} not found.`);
+    if (approval.status !== "pending") throw new ConflictError(`Approval ${id} was already ${approval.status}.`);
+    approval.status = decision.decision;
+    approval.decided_at = this.now();
+    approval.decided_by = actor;
+    approval.decision_note = decision.note || null;
+    const inCase = this.cases.find((c) => c.id === approval.incident_id);
+    const caseCopy = inCase?.approvals.find((a) => a.id === id);
+    if (caseCopy) Object.assign(caseCopy, approval);
+    this.audit.unshift({
+      id: Math.max(0, ...this.audit.map((e) => e.id)) + 1,
+      created_at: this.now(),
+      actor,
+      role: "admin",
+      action: "approval.decide",
+      target: id,
+      detail: { decision: decision.decision, action: approval.action, target: approval.target },
+    });
+    return structuredClone(approval);
+  }
+
+  caseSummaries(): CaseSummary[] {
+    return this.cases.map(({ id, title, status, severity, created_at, updated_at }) => ({
+      id,
+      title,
+      status,
+      severity,
+      created_at,
+      updated_at,
+    }));
+  }
+
+  caseFile(id: string): CaseFile | null {
+    const found = this.cases.find((c) => c.id === id);
+    return found ? structuredClone(found) : null;
+  }
+
+  auditLog(limit = 50): AuditEvent[] {
+    return structuredClone(this.audit.slice(0, limit));
+  }
 
   /** Start a replay of a recorded investigation (see mock/investigations.ts). */
   startInvestigation(body: InvestigationCreate): Investigation {
