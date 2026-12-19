@@ -1,5 +1,3 @@
-import contextlib
-import io
 import json
 import tempfile
 import unittest
@@ -13,7 +11,7 @@ from sentinelx.detections import (
     score_alerts,
 )
 from sentinelx.detections.__main__ import run
-from sentinelx.synthetic import generate_auth_logs
+from sentinelx.synthetic.generate import write_lab
 
 T0 = datetime(2026, 10, 7, 20, 0, 0, tzinfo=UTC)
 _counter = 0
@@ -204,19 +202,14 @@ class EndToEndTests(unittest.TestCase):
     def test_default_rules_catch_both_synthetic_attacks_with_no_false_positives(self):
         with tempfile.TemporaryDirectory() as tmp:
             siem_dir = Path(tmp) / "siem"
-            original = generate_auth_logs.OUTPUT_DIR
-            generate_auth_logs.OUTPUT_DIR = siem_dir
-            try:
-                with contextlib.redirect_stdout(io.StringIO()):
-                    generate_auth_logs.main()
-            finally:
-                generate_auth_logs.OUTPUT_DIR = original
+            write_lab(Path(tmp))
 
             alerts_file = Path(tmp) / "alerts.jsonl"
             report = run(siem_dir, alerts_file)
 
             score = report["score"]
             self.assertEqual(score["scenarios"]["missed"], [])
+            self.assertIn("phishing_malware", score["scenarios"]["out_of_scope"])
             self.assertEqual(score["alerts"]["false_positives"], 0)
             self.assertEqual(score["events"]["false_positives"], 0)
             self.assertEqual(score["events"]["recall"], 1.0)

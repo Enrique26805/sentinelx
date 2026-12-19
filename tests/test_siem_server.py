@@ -51,11 +51,11 @@ class SIEMServerTests(unittest.TestCase):
     def test_missing_log_file_explains_how_to_generate_it(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             missing = Path(tmp) / "auth_events.jsonl"
-            with patch("sentinelx.servers.siem_server.LOG_FILE", missing):
+            with patch("sentinelx.servers.siem_server.log_file", return_value=missing):
                 with self.assertRaises(FileNotFoundError) as caught:
                     load_events()
 
-        self.assertIn("sentinelx.synthetic.generate_auth_logs", str(caught.exception))
+        self.assertIn("sentinelx.synthetic.generate", str(caught.exception))
 
 
 if __name__ == "__main__":

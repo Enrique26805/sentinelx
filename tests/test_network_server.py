@@ -13,7 +13,7 @@ class NetworkServerTests(unittest.TestCase):
         self.assertEqual(result["activity"]["connection_count"], 41)
 
     def test_unlisted_ip_has_no_mock_activity_and_is_not_called_safe(self) -> None:
-        result = get_network_activity_by_ip("198.51.100.10")
+        result = get_network_activity_by_ip("198.51.100.99")
 
         self.assertFalse(result["found"])
         self.assertIsNone(result["activity"])
