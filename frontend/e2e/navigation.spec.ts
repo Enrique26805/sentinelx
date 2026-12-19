@@ -4,7 +4,7 @@ test.describe("overview and navigation", () => {
   test("the overview shows headline numbers and links to the queue", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
-    await expect(page.getByText("Open alerts", { exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: /^Open alerts/ })).toBeVisible();
     await expect(page.getByText("Demo data")).toBeVisible();
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Alert queue" }).click();
     await expect(page).toHaveURL(/\/alerts$/);

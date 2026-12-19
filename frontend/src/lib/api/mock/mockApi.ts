@@ -105,5 +105,12 @@ export function createMockApi(store = new MockStore()): SentinelApi {
   };
 }
 
-/** One shared mock for the running dev server, so changes survive page loads. */
-export const mockApi = createMockApi();
+/**
+ * One shared mock per server process, so changes survive page loads. It is
+ * kept on `globalThis` because Next.js may load this module more than once
+ * (for example once for pages and once for Route Handlers, or again after a
+ * hot reload); a plain module variable would then give each copy its own data,
+ * and the live-progress stream would not see an investigation a page started.
+ */
+const globalStore = globalThis as typeof globalThis & { __sentinelxMockApi?: SentinelApi };
+export const mockApi: SentinelApi = (globalStore.__sentinelxMockApi ??= createMockApi());
