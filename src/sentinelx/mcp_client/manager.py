@@ -21,7 +21,6 @@ What the manager does:
 import asyncio
 import json
 import time
-from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -34,13 +33,15 @@ from sentinelx.mcp_client.registry import DEFAULT_SERVERS, ServerSpec
 
 CONNECT_TIMEOUT = 30.0
 CALL_TIMEOUT = 20.0
+RECONNECT_COOLDOWN = 30.0
 
 
 @dataclass
 class ServerState:
     spec: ServerSpec
     session: ClientSession | None = None
-    stack: AsyncExitStack | None = None
+    task: asyncio.Task | None = None
+    stop: asyncio.Event | None = None
     healthy: bool = False
     error: str | None = None
     protocol_version: str | None = None
@@ -52,6 +53,7 @@ class ServerState:
     connected_at: float | None = None
     calls: int = 0
     failures: int = 0
+    last_reconnect_failure: float | None = None
 
 
 @dataclass
@@ -174,52 +176,73 @@ class MCPConnectionManager:
                 raise ConnectionError(f"Required server {state.spec.name} failed: {state.error}")
 
     async def _connect(self, state: ServerState) -> None:
-        stack = AsyncExitStack()
+        """Start the server in its own background task and wait until it is ready.
+
+        Each connection lives in a dedicated task because the stdio transport
+        uses structured concurrency (anyio cancel scopes): a connection must be
+        closed by the same task that opened it. One task per server lets any
+        single server be closed or restarted without disturbing the others.
+        """
+        ready = asyncio.Event()
+        stop = asyncio.Event()
+        state.stop = stop
+        state.task = asyncio.create_task(self._serve(state, ready, stop), name=state.spec.name)
+        try:
+            await asyncio.wait_for(ready.wait(), self.connect_timeout + 5)
+        except TimeoutError:
+            stop.set()
+            state.healthy, state.error = False, "Timed out while starting."
+        if not state.healthy:
+            write_audit(
+                {"event": "server_connect_failed", "server": state.spec.name, "error": state.error}
+            )
+
+    async def _serve(self, state: ServerState, ready: asyncio.Event, stop: asyncio.Event) -> None:
         try:
             command, args = state.spec.stdio_command()
             params = StdioServerParameters(command=command, args=args, env=state.spec.child_env())
             kwargs = {"errlog": self.errlog} if self.errlog is not None else {}
-            read, write = await stack.enter_async_context(stdio_client(params, **kwargs))
-            session = await stack.enter_async_context(ClientSession(read, write))
-            init = await asyncio.wait_for(session.initialize(), self.connect_timeout)
-            state.protocol_version = str(init.protocol_version)
-            state.server_version = getattr(init.server_info, "version", None)
-            state.tools = {t.name: t for t in await self._list_all(session.list_tools, "tools")}
-            caps = init.capabilities
-            if caps.resources is not None:
-                resources = await self._list_all(session.list_resources, "resources")
-                state.resources = [
-                    {"uri": str(r.uri), "name": r.name, "description": r.description}
-                    for r in resources
-                ]
-                templates = await self._list_all(
-                    session.list_resource_templates, "resource_templates"
-                )
-                state.resource_templates = [
-                    {"uri_template": t.uri_template, "name": t.name, "description": t.description}
-                    for t in templates
-                ]
-            if caps.prompts is not None:
-                prompts = await self._list_all(session.list_prompts, "prompts")
-                state.prompts = [
-                    {
-                        "name": p.name,
-                        "description": p.description,
-                        "arguments": [a.name for a in (p.arguments or [])],
-                    }
-                    for p in prompts
-                ]
-            state.session, state.stack = session, stack
-            state.healthy, state.error = True, None
-            state.connected_at = time.time()
+            async with stdio_client(params, **kwargs) as (read, write):
+                async with ClientSession(read, write) as session:
+                    init = await asyncio.wait_for(session.initialize(), self.connect_timeout)
+                    await self._discover(state, session, init)
+                    state.session = session
+                    state.healthy, state.error = True, None
+                    state.connected_at = time.time()
+                    ready.set()
+                    await stop.wait()
         except Exception as error:  # noqa: BLE001 - any failure makes the server unhealthy
-            await stack.aclose()
-            state.session, state.stack = None, None
-            state.healthy = False
             state.error = f"{type(error).__name__}: {error}"
-            write_audit(
-                {"event": "server_connect_failed", "server": state.spec.name, "error": state.error}
-            )
+        finally:
+            state.session = None
+            state.healthy = False
+            ready.set()
+
+    async def _discover(self, state: ServerState, session: ClientSession, init) -> None:
+        state.protocol_version = str(init.protocol_version)
+        state.server_version = getattr(init.server_info, "version", None)
+        state.tools = {t.name: t for t in await self._list_all(session.list_tools, "tools")}
+        caps = init.capabilities
+        if caps.resources is not None:
+            resources = await self._list_all(session.list_resources, "resources")
+            state.resources = [
+                {"uri": str(r.uri), "name": r.name, "description": r.description} for r in resources
+            ]
+            templates = await self._list_all(session.list_resource_templates, "resource_templates")
+            state.resource_templates = [
+                {"uri_template": t.uri_template, "name": t.name, "description": t.description}
+                for t in templates
+            ]
+        if caps.prompts is not None:
+            prompts = await self._list_all(session.list_prompts, "prompts")
+            state.prompts = [
+                {
+                    "name": p.name,
+                    "description": p.description,
+                    "arguments": [a.name for a in (p.arguments or [])],
+                }
+                for p in prompts
+            ]
 
     @staticmethod
     async def _list_all(method, attribute: str) -> list:
@@ -234,24 +257,30 @@ class MCPConnectionManager:
                 break
         return items
 
+    async def _stop(self, state: ServerState) -> None:
+        if state.stop is not None:
+            state.stop.set()
+        if state.task is not None:
+            try:
+                await asyncio.wait_for(state.task, 10)
+            except (TimeoutError, asyncio.CancelledError, Exception):  # noqa: BLE001
+                state.task.cancel()
+        state.task, state.stop, state.session, state.healthy = None, None, None, False
+
     async def close(self) -> None:
         for state in self.states.values():
-            if state.stack is not None:
-                try:
-                    await state.stack.aclose()
-                except Exception:  # noqa: BLE001 - closing must not raise
-                    pass
-            state.session, state.stack, state.healthy = None, None, False
+            await self._stop(state)
 
     async def reconnect(self, server: str) -> bool:
         state = self.states[server]
-        if state.stack is not None:
-            try:
-                await state.stack.aclose()
-            except Exception:  # noqa: BLE001
-                pass
-        state.session, state.stack = None, None
+        # Do not hammer a server that just failed to start: fail fast for a while.
+        recent = state.last_reconnect_failure
+        if recent is not None and time.time() - recent < RECONNECT_COOLDOWN:
+            return False
+        await self._stop(state)
         await self._connect(state)
+        state.last_reconnect_failure = None if state.healthy else time.time()
+        write_audit({"event": "server_reconnected", "server": server, "healthy": state.healthy})
         return state.healthy
 
     # ----- discovery --------------------------------------------------------

@@ -204,6 +204,7 @@ def report_from_result(result: InvestigationResult) -> dict[str, Any]:
         "unavailable_servers": result.unavailable_servers,
         "case_ref": result.incident_id,
         "tool_calls": result.tool_calls,
+        "references": [r.model_dump() for r in result.references],
     }
 
 

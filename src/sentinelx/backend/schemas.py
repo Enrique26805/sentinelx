@@ -257,6 +257,10 @@ class EntityRef(engine_models.Entity):
     pass
 
 
+class KnowledgeReference(engine_models.Reference):
+    """Retrieved background reading (RAG). Not evidence about the case."""
+
+
 class InvestigationReport(BaseModel):
     summary: str
     facts: list[str]
@@ -278,6 +282,7 @@ class InvestigationReport(BaseModel):
     unavailable_servers: list[str] = Field(default_factory=list)
     case_ref: str | None = None
     tool_calls: int | None = None
+    references: list[KnowledgeReference] = Field(default_factory=list)
 
 
 class StepRead(ORMModel):

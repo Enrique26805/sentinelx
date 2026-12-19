@@ -13,7 +13,8 @@ act      runs the call through the tool caller with the `agent` role, so even
          a bypassed check is refused by the MCP client's policy.
 assess   applies SentinelX's deterministic rules to the evidence the agent
          collected: findings, score, verdict, timeline, ATT&CK, actions. The
-         model never decides the verdict.
+         model never decides the verdict. It then retrieves cited background
+         reading (RAG) for the techniques found, kept apart from evidence.
 approve  a human-in-the-loop checkpoint. With approval_mode="interrupt" the
          graph pauses (LangGraph interrupt) and waits for a person's decision
          on each proposed action. With "defer" every action stays pending for
@@ -36,7 +37,13 @@ from langgraph.types import Command, interrupt
 
 from sentinelx.agentic.grounding import check, deterministic_narrative
 from sentinelx.agentic.planners import HeuristicPlanner, PlanningContext, call_key
-from sentinelx.investigation.engine import ARGUMENT_ENTITIES, Investigator, _records, summarise
+from sentinelx.investigation.engine import (
+    ARGUMENT_ENTITIES,
+    Investigator,
+    _records,
+    retrieve_references,
+    summarise,
+)
 from sentinelx.investigation.iocs import extract, valid_username
 from sentinelx.investigation.models import Entity, Evidence, InvestigationResult, utc_now
 from sentinelx.mcp_client.manager import SchemaError, validate_arguments
@@ -264,6 +271,7 @@ def build_agent_graph(
             host_map=host_map,
             limitations=limitations,
         )
+        result.references = await retrieve_references(call, result)
         await emit(
             "assessed",
             {"verdict": result.verdict, "severity": result.severity, "score": result.score},

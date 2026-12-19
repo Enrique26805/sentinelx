@@ -755,6 +755,8 @@ export interface components {
             proposed_actions?: components["schemas"]["ProposedAction"][];
             /** Recommended Actions */
             recommended_actions: string[];
+            /** References */
+            references?: components["schemas"]["KnowledgeReference"][];
             /** Score */
             score?: number | null;
             /** Severity */
@@ -817,6 +819,32 @@ export interface components {
             target_user: string | null;
             /** Verdict */
             verdict: ("benign" | "suspicious" | "malicious" | "inconclusive") | null;
+        };
+        /**
+         * KnowledgeReference
+         * @description Retrieved background reading (RAG). Not evidence about the case.
+         */
+        KnowledgeReference: {
+            /** Doc Id */
+            doc_id: string;
+            /** Path */
+            path?: string | null;
+            /** Query */
+            query: string;
+            /** Score */
+            score?: number | null;
+            /** Section */
+            section?: string | null;
+            /** Source Type */
+            source_type: string;
+            /** Techniques */
+            techniques?: string[];
+            /** Text */
+            text: string;
+            /** Title */
+            title: string;
+            /** Url */
+            url?: string | null;
         };
         /** NoteCreate */
         NoteCreate: {

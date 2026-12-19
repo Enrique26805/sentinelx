@@ -1375,6 +1375,13 @@
             "title": "Recommended Actions",
             "type": "array"
           },
+          "references": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeReference"
+            },
+            "title": "References",
+            "type": "array"
+          },
           "score": {
             "anyOf": [
               {
@@ -1654,6 +1661,91 @@
           "error"
         ],
         "title": "InvestigationSummary",
+        "type": "object"
+      },
+      "KnowledgeReference": {
+        "description": "Retrieved background reading (RAG). Not evidence about the case.",
+        "properties": {
+          "doc_id": {
+            "title": "Doc Id",
+            "type": "string"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          },
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
+          },
+          "source_type": {
+            "title": "Source Type",
+            "type": "string"
+          },
+          "techniques": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Techniques",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "doc_id",
+          "title",
+          "source_type",
+          "text",
+          "query"
+        ],
+        "title": "KnowledgeReference",
         "type": "object"
       },
       "NoteCreate": {

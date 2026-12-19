@@ -1,0 +1,108 @@
+# Running SentinelX with Docker Compose
+
+One command starts the whole system on your own computer:
+
+```shell
+docker compose up -d --build
+```
+
+Then open **http://localhost:3000**. The first start takes a few minutes while
+the images build. After that, `docker compose up -d` starts in seconds.
+
+## What runs
+
+```
+ browser ──► frontend (Next.js, :3000)
+                │  SENTINELX_API_URL=http://backend:8000 (server side only)
+                ▼
+             backend (FastAPI, :8000) ──► postgres (:5432)  alerts, incidents, investigations
+                │
+                ├── starts 7 MCP servers as child processes, talks over stdio:
+                │     siem, threat-intel, network, endpoint, incident-response,
+                │     anomaly (Isolation Forest), knowledge (RAG)
+                │                                   │
+                │                                   └──► qdrant (:6333)  knowledge vectors
+                └── /data volume: synthetic lab, incident cases, audit log, ML model
+             ollama (:11434, optional profile "llm")  local model for the agent's LLM planner
+```
+
+| Service | Image | Data kept in |
+| --- | --- | --- |
+| `postgres` | `postgres:16-alpine` | volume `postgres-data` |
+| `qdrant` | `qdrant/qdrant:v1.12.4` | volume `qdrant-data` |
+| `backend` | built from `docker/backend.Dockerfile` | volume `sentinelx-data` (mounted at `/data`) |
+| `frontend` | built from `frontend/Dockerfile` | nothing (stateless) |
+| `ollama` | `ollama/ollama` (profile `llm`) | volume `ollama-models` |
+
+On its first start the backend generates the synthetic lab into `/data`,
+applies database migrations, and starts the API. Its health check
+(`/api/v1/health`) must pass before the dashboard starts.
+
+## Security choices
+
+- **Every port is bound to 127.0.0.1**, so other computers cannot reach the
+  services. Do not change that while the passwords are the lab defaults.
+- **Containers run as unprivileged users** (`sentinelx` and `node`), and only
+  the `/data` volume is writable by the backend.
+- **The browser never talks to the API.** The dashboard's server calls the
+  backend over the Compose network, so the API URL is not shipped to browsers.
+- **MCP servers get a minimal environment**: `PATH`, `HOME`, the data folder,
+  and only non-secret SentinelX settings (`SENTINELX_QDRANT_URL`,
+  `SENTINELX_EMBEDDINGS`). The database URL never reaches them.
+- **Synthetic data only.** Nothing in the stack connects to a real network,
+  feed or computer.
+
+## Check that it works
+
+```shell
+python scripts/smoke_test.py
+```
+
+The script imports alerts and runs an investigation through the API (expected:
+malicious / critical with a case filed and cited references). It then checks
+that Qdrant holds the knowledge base and that the dashboard shows live alerts.
+CI runs the same script on every pull request (`compose-smoke` job).
+
+## Optional: a local language model
+
+```shell
+docker compose --profile llm up -d
+docker compose exec ollama ollama pull qwen2.5:3b
+```
+
+The backend reaches it at `http://ollama:11434` (`OLLAMA_HOST`). The model only
+proposes tool calls; verdicts always come from the evidence rules.
+
+## Everyday commands
+
+| Task | Command |
+| --- | --- |
+| Follow the API's log | `docker compose logs -f backend` |
+| Open a shell in the backend | `docker compose exec backend bash` |
+| Run a CLI investigation inside it | `docker compose exec backend sentinelx --investigate "user kchen"` |
+| Regenerate the lab | `docker compose exec backend python -m sentinelx.synthetic.generate` |
+| Stop (keep data) | `docker compose down` |
+| Stop and delete all data | `docker compose down -v` |
+| Rebuild after code changes | `docker compose up -d --build` |
+
+## Troubleshooting
+
+- **`frontend` never starts**: it waits for the backend's health check. Run
+  `docker compose logs backend`. A migration error usually means an old
+  database volume; `docker compose down -v` resets it (and deletes its data).
+- **Port already in use**: something else uses 3000, 8000, 5432 or 6333. Stop
+  it, or change the left-hand port in `docker-compose.yml`, e.g. `"127.0.0.1:3001:3000"`.
+- **Investigations report `unavailable_servers`**: an MCP server failed to
+  start inside the backend. The backend log shows its error; the investigation
+  still completes with what the other servers returned.
+- **Behind a corporate proxy, `docker compose build` cannot download
+  packages**: give Docker your proxy settings (Docker Desktop > Settings >
+  Resources > Proxies) and make sure your company's certificate is trusted.
+
+## Putting it on the internet
+
+This Compose file is for a single trusted computer. Hosting SentinelX for other
+people would need, at minimum, real secrets instead of the lab passwords, HTTPS,
+user accounts and authorisation on the API, and a decision on where the data
+lives. A hosted server also costs money. Those are deliberate next steps, not
+something to switch on by changing a port.

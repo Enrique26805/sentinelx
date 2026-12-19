@@ -13,23 +13,11 @@ AGENT_ROLE = "agent"
 
 async def local_catalog(role: str = AGENT_ROLE) -> list[dict[str, Any]]:
     """The tools a role may use, read from the server objects in this process."""
-    from sentinelx.servers import (
-        endpoint_server,
-        incident_response_server,
-        network_server,
-        siem_server,
-        threat_intel_server,
-    )
+    from sentinelx.investigation.runner import server_modules
 
     policy = ToolPolicy()
     catalog = []
-    for module in (
-        siem_server,
-        threat_intel_server,
-        network_server,
-        endpoint_server,
-        incident_response_server,
-    ):
+    for module in server_modules().values():
         server = module.mcp.name
         for tool in await module.mcp.list_tools():
             if policy.check(role, server, tool.name).allowed:
