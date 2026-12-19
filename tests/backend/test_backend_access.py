@@ -144,7 +144,7 @@ def test_cases_and_approval_decisions(client):
     assert approval["id"] in {a["id"] for a in pending}
 
     url = f"{API}/approvals/{approval['id']}/decision"
-    decision = {"approved": True, "note": "Confirmed with the user's manager"}
+    decision = {"decision": "approved", "note": "Confirmed with the user's manager"}
     assert client.post(url, json=decision).status_code == 401  # anonymous
     analyst = new_key(client, "sam", "analyst")
     assert client.post(url, json=decision, headers=analyst).status_code == 403
@@ -156,6 +156,8 @@ def test_cases_and_approval_decisions(client):
     assert client.post(url, json=decision, headers=admin).status_code == 409
     missing = client.post(f"{API}/approvals/APR-9999/decision", json=decision, headers=admin)
     assert missing.status_code == 404
+    bad = client.post(url, json={"decision": "maybe"}, headers=admin)
+    assert bad.status_code == 422
 
     notes = client.get(f"{API}/incidents/{incident['id']}").json()["notes"]
     assert any("No action was executed" in n["message"] for n in notes)

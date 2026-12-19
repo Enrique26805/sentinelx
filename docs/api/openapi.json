@@ -506,6 +506,18 @@
             "title": "Incident Id",
             "type": "string"
           },
+          "investigation_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The backend investigation that filed this case, if any.",
+            "title": "Investigation Id"
+          },
           "justification": {
             "title": "Justification",
             "type": "string"
@@ -548,9 +560,13 @@
       },
       "ApprovalDecision": {
         "properties": {
-          "approved": {
-            "title": "Approved",
-            "type": "boolean"
+          "decision": {
+            "enum": [
+              "approved",
+              "rejected"
+            ],
+            "title": "Decision",
+            "type": "string"
           },
           "note": {
             "default": "",
@@ -560,7 +576,7 @@
           }
         },
         "required": [
-          "approved"
+          "decision"
         ],
         "title": "ApprovalDecision",
         "type": "object"

@@ -407,10 +407,13 @@ class Approval(BaseModel):
     decided_at: datetime | None = None
     decided_by: str | None = None
     decision_note: str | None = None
+    investigation_id: int | None = Field(
+        default=None, description="The backend investigation that filed this case, if any."
+    )
 
 
 class ApprovalDecision(BaseModel):
-    approved: bool
+    decision: Literal["approved", "rejected"]
     note: str = Field(default="", max_length=2000)
 
 

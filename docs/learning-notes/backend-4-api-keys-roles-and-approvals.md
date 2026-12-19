@@ -14,7 +14,7 @@ workflows) and the approval interface data from **Phase 9**.
    created, changed, imported, investigated, approved or revoked what.
 4. **Case files and approvals** from the Incident Response MCP server,
    readable through the API (`/cases`, `/approvals`), and **the only place an
-   approval can be decided**: `POST /approvals/{id}/decision`, admin only.
+   approval can be decided**: `POST /approvals/{id}/decision` with `{"decision": "approved" | "rejected", "note": ...}`, admin only.
 5. **A cap on concurrent investigations** (`429 Too Many Requests`).
 6. **`GET /api/v1/me`** so the dashboard can tell who is signed in and hide
    buttons a role cannot use.

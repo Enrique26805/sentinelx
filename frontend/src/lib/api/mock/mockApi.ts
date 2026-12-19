@@ -21,7 +21,7 @@ export function createMockApi(store = new MockStore()): SentinelApi {
   return {
     kind: "mock",
     async health() {
-      return { status: "ok", database: "ok", version: "mock" };
+      return { status: "ok", database: "ok", version: "mock", auth_required: false };
     },
     async listAlerts(query = {}) {
       return buildAlertList(store.allAlerts(), query, MOCK_AS_OF);
