@@ -5,7 +5,7 @@ Creates two files:
   data/siem/ground_truth.json   - the answer key: which events are attacks
 
 Run from the project folder:
-  uv run python -m sentinelx.synthetic.generate_auth_logs
+  uv run --locked python -m sentinelx.synthetic.generate_auth_logs
 """
 
 import json
@@ -18,7 +18,11 @@ from sentinelx.synthetic.company import ATTACKER_IPS, EMPLOYEES, HOME_IPS, WORKS
 SEED = 42  # fixed seed: the "random" data is identical every run
 START = datetime(2026, 10, 5, tzinfo=UTC)  # Monday, 5 Oct 2026
 DAYS = 7
-OUTPUT_DIR = Path("data/siem")
+# Write next to the project, not into whatever folder the command is run from.
+# This file is at <project>/src/sentinelx/synthetic/generate_auth_logs.py,
+# so parents[3] is the project folder (the SIEM server uses the same rule).
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+OUTPUT_DIR = PROJECT_ROOT / "data" / "siem"
 
 
 def make_event(rng, when, host, user, src_ip, outcome, reason=None):

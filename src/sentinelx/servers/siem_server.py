@@ -20,6 +20,11 @@ mcp = MCPServer("sentinelx-siem")
 
 def load_events() -> list[dict]:
     """Read every event from the log file (one JSON object per line)."""
+    if not LOG_FILE.exists():
+        raise FileNotFoundError(
+            f"{LOG_FILE} does not exist. Generate the synthetic logs first: "
+            "uv run --locked python -m sentinelx.synthetic.generate_auth_logs"
+        )
     with open(LOG_FILE) as f:
         return [json.loads(line) for line in f if line.strip()]
 

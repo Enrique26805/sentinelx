@@ -4,6 +4,73 @@ SentinelX is a learning project for building an AI-assisted Security Operations
 Center (SOC). It currently uses fictional authentication events and local MCP
 servers; it does not connect to a real organization's systems or threat feeds.
 
+## Setup
+
+The commands in this README work the same in PowerShell (Windows), Terminal
+(macOS), and a Linux shell unless a section shows separate versions. Forward
+slashes in paths work on Windows too.
+
+### 1. Install uv
+
+[uv](https://docs.astral.sh/uv/) installs Python and every dependency for you.
+You do not need to install Python 3.12 yourself; uv reads `.python-version` and
+downloads it if needed.
+
+macOS or Linux:
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+Open a new terminal afterwards so the `uv` command is found. Other install
+options are in the [uv installation guide](https://docs.astral.sh/uv/getting-started/installation/).
+
+### 2. Get the code and install dependencies
+
+```shell
+git clone https://github.com/Enrique26805/sentinelx.git
+cd sentinelx
+uv sync --locked
+```
+
+`--locked` installs the exact versions recorded in `uv.lock` and stops with an
+error if `uv.lock` no longer matches `pyproject.toml`.
+
+### 3. Generate the synthetic logs
+
+The log data is not stored in Git (the `data/` folder is Git-ignored), so a new
+clone has none. Create it before using the SIEM server, the host, or the agent:
+
+```shell
+uv run --locked python -m sentinelx.synthetic.generate_auth_logs
+```
+
+This writes `data/siem/auth_events.jsonl` (86 login events) and
+`data/siem/ground_truth.json` (which events belong to each attack scenario).
+The generator uses a fixed random seed, so every run produces identical files.
+
+### 4. Check that it works
+
+```shell
+uv run --locked sentinelx --tool count_events
+uv run --locked python -m unittest discover -s tests
+```
+
+The first command should report 86 events: 31 successful and 55 failed.
+
+### Optional tools
+
+- [Node.js](https://nodejs.org/) is needed only for the MCP Inspector, which
+  `mcp dev` starts with `npx`.
+- [Ollama](https://ollama.com/download) is needed only for the local
+  investigation agent.
+
 ## Development checks
 
 Run the same checks that CI runs on every push and pull request:
@@ -22,8 +89,8 @@ fixes the lint problems that can be fixed automatically. The workflow lives in
 
 From the project folder:
 
-```powershell
-uv run --locked mcp dev src\sentinelx\servers\siem_server.py
+```shell
+uv run --locked mcp dev src/sentinelx/servers/siem_server.py
 ```
 
 The Inspector can show the server's tools, resource, and prompt. The SIEM server
@@ -35,13 +102,13 @@ The host starts the SIEM, mock threat-intelligence, mock endpoint-inventory,
 and mock network servers as child processes, connects to them over stdio, and
 discovers their tools:
 
-```powershell
+```shell
 uv run --locked sentinelx --list-tools
 ```
 
 Only these read-only tools are allowed by the host:
 
-```powershell
+```shell
 uv run --locked sentinelx --tool count_events
 uv run --locked sentinelx --tool get_events_by_ip --ip 203.0.113.45
 uv run --locked sentinelx --tool lookup_ip_reputation --ip 203.0.113.45
@@ -53,7 +120,7 @@ You can ask the SIEM, threat-intelligence, and network servers about one IP in
 one command. The host also looks up any usernames found in the SIEM events in
 the mock endpoint inventory:
 
-```powershell
+```shell
 uv run --locked sentinelx --investigate-ip 203.0.113.45
 ```
 
@@ -65,7 +132,7 @@ computer or its running processes.
 The network result is fictional data too; it does not query a real network.
 
 Each tool invocation is recorded in the local, Git-ignored file
-`data\audit\mcp_tool_calls.jsonl`. The host's allowlist is a simple permission
+`data/audit/mcp_tool_calls.jsonl`. The host's allowlist is a simple permission
 boundary for this learning phase, not a complete production authorization
 system.
 
@@ -82,22 +149,30 @@ evidence and conclusions.
 
 Install Ollama, then download the default model:
 
-```powershell
+```shell
 ollama pull qwen2.5:3b
 ```
 
 Ask the agent to investigate:
 
-```powershell
+```shell
 uv run --locked sentinelx --agent "Investigate login activity from 203.0.113.45. Check related evidence and separate facts from hypotheses."
 ```
 
 The model runs locally; no hosted model API key is needed. To use a different
-Ollama model, set `SENTINELX_OLLAMA_MODEL` in the current PowerShell session
-before running the command, for example:
+Ollama model, set `SENTINELX_OLLAMA_MODEL` in the current terminal session
+before running the command.
+
+PowerShell:
 
 ```powershell
 $env:SENTINELX_OLLAMA_MODEL = "qwen2.5:3b"
+```
+
+macOS or Linux:
+
+```bash
+export SENTINELX_OLLAMA_MODEL="qwen2.5:3b"
 ```
 
 All security data in this learning project is synthetic. The agent must not be
