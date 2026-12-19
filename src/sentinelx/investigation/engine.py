@@ -56,6 +56,16 @@ OFFICE_HOURS_UTC = (3.0, 13.5)  # about 08:30 to 19:00 in India
 GATEWAYS = {"vpn-gw-01"}
 EDR_POINTS = {"critical": 35, "high": 20, "medium": 10, "low": 3}
 EDR_POINTS_CAP = 60
+# Which tool argument names hold which kind of indicator.
+ARGUMENT_ENTITIES = {
+    "ip": "ip",
+    "source_ip": "ip",
+    "username": "user",
+    "hostname": "host",
+    "domain": "domain",
+    "sha256": "sha256",
+    "cve_id": "cve",
+}
 OFFICE_APPS = {"winword.exe", "excel.exe", "powerpnt.exe"}
 MAIL_CLIENTS = {"outlook.exe"}
 SHELLS = {"cmd.exe", "powershell.exe", "wscript.exe", "cscript.exe", "mshta.exe"}
@@ -200,6 +210,44 @@ class Investigator:
             {"verdict": result.verdict, "severity": result.severity, "score": result.score},
         )
         return result
+
+    @classmethod
+    def assess(
+        cls,
+        seeds: list[Entity],
+        evidence: list[Evidence],
+        *,
+        host_map: dict[str, str] | None = None,
+        started: str | None = None,
+        limitations: list[str] | None = None,
+    ) -> InvestigationResult:
+        """Analyse evidence somebody else collected (for example the AI agent).
+
+        The scope is the seeds plus every indicator the collector chose to look
+        up, so the same rules judge the agent's evidence and the engine's.
+        """
+
+        async def no_calls(tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+            raise RuntimeError("assess() never calls tools")
+
+        engine = cls(no_calls, host_map=host_map)
+        engine.evidence = list(evidence)
+        engine.tool_calls = len(evidence)
+        engine.limitations = list(limitations or [])
+        for seed in seeds:
+            engine.add_entity(seed.type, seed.value, 99)
+        for ev in evidence:
+            for key, kind in ARGUMENT_ENTITIES.items():
+                value = ev.arguments.get(key)
+                if isinstance(value, str):
+                    engine.add_entity(kind, value, 99)
+            if not ev.success and "unavailable" in (ev.error or ""):
+                engine.unavailable.add(ev.source_server)
+            if ev.tool == "get_endpoint_status" and ev.success and ev.data.get("assigned_user"):
+                engine.workstations.add(ev.data["hostname"])
+        engine.queue.clear()
+        engine.analyse()
+        return engine.conclude(seeds, started or utc_now())
 
     async def expand(self, entity: Entity, depth: int) -> None:
         nxt = depth + 1

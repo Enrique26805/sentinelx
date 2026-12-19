@@ -1,4 +1,9 @@
-"""Bounded LangGraph workflow for evidence-based security investigations."""
+"""The original (Phase 4) bounded LangGraph agent, kept for comparison.
+
+The current agent lives in `sentinelx.agentic`. This module stays because its
+fact, hypothesis and action builders are reused elsewhere, and
+`sentinelx --agent "..." --legacy-agent` still runs it.
+"""
 
 import ipaddress
 import re
