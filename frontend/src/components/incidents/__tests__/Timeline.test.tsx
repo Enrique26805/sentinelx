@@ -37,6 +37,23 @@ describe("Timeline", () => {
     expect(screen.getByText("20:44:00")).toBeInTheDocument();
   });
 
+  it("shows several attack events from the same investigation", () => {
+    const events: TimelineEntry[] = ["RDP logon to WS-001 (T1021.001)", "Encoded PowerShell (T1059.001)"].map(
+      (title, i) => ({
+        timestamp: `2026-10-07T20:5${i}:00Z`,
+        kind: "event",
+        title,
+        detail: "",
+        source: "endpoint",
+        ref_type: "investigation",
+        ref_id: 7,
+      }),
+    );
+    render(<Timeline entries={events} />);
+    expect(screen.getByText("RDP logon to WS-001 (T1021.001)")).toBeInTheDocument();
+    expect(screen.getByText("Encoded PowerShell (T1059.001)")).toBeInTheDocument();
+  });
+
   it("says when there is nothing yet", () => {
     render(<Timeline entries={[]} />);
     expect(screen.getByText("Nothing has happened yet.")).toBeInTheDocument();

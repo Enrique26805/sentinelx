@@ -1,7 +1,10 @@
 import clsx from "clsx";
 import {
+  Activity,
   ArrowRightLeft,
+  Bot,
   FilePlus2,
+  FileSearch,
   Link2,
   MessageSquare,
   SignalHigh,
@@ -37,6 +40,30 @@ const NOTE_ICONS: Record<string, LucideIcon> = {
   comment: MessageSquare,
 };
 
+/** Icons for the other kinds of timeline entry. */
+const KIND_ICONS: Record<string, LucideIcon> = {
+  alert: Siren,
+  investigation: Bot,
+  evidence: FileSearch,
+  event: Activity,
+};
+
+/**
+ * Entry kinds:
+ * - alert: a detection fired (what the attacker did, as seen by a rule or model)
+ * - event: a step of the attack reconstructed by an investigation
+ * - evidence: a fact an investigation collected from an MCP server
+ * - investigation: an investigation started, finished or failed
+ * - note: what the team did (comments, status changes, linked alerts)
+ */
+function iconFor(entry: TimelineEntry): LucideIcon {
+  if (entry.kind === "note") return NOTE_ICONS[entry.title.replace(/ /g, "_")] ?? MessageSquare;
+  return KIND_ICONS[entry.kind] ?? MessageSquare;
+}
+
+/** Attack-side entries stand out; team activity is quieter. */
+const PROMINENT = new Set(["alert", "event"]);
+
 /** The backend writes alert titles as "<rule> alert (<severity>)". */
 function severityOf(entry: TimelineEntry): Severity | null {
   const match = /\((critical|high|medium|low)\)$/.exec(entry.title);
@@ -67,20 +94,22 @@ export function Timeline({ entries }: { entries: TimelineEntry[] }) {
         <section key={day} aria-label={day}>
           <h3 className="mb-3 text-[11px] font-semibold tracking-wide text-ink-3 uppercase">{day} · UTC</h3>
           <ol className="relative space-y-4 border-l border-line pl-6">
-            {items.map((entry) => {
+            {items.map((entry, index) => {
               const isAlert = entry.kind === "alert";
+              const prominent = PROMINENT.has(entry.kind);
               const severity = isAlert ? severityOf(entry) : null;
-              const Icon = isAlert ? Siren : (NOTE_ICONS[entry.title.replace(/ /g, "_")] ?? MessageSquare);
+              const Icon = iconFor(entry);
               return (
-                <li key={`${entry.ref_type}-${entry.ref_id}`} className="relative">
+                // One investigation can add many events, so ref ids repeat: include the position.
+                <li key={`${entry.kind}-${entry.ref_type}-${entry.ref_id}-${index}`} className="relative">
                   <span
                     className={clsx(
                       "absolute top-0.5 -left-[35px] grid size-[22px] place-items-center rounded-full border",
-                      isAlert ? "border-line-strong bg-surface-3" : "border-line bg-surface",
+                      prominent ? "border-line-strong bg-surface-3" : "border-line bg-surface",
                     )}
                     aria-hidden
                   >
-                    <Icon className={clsx("size-3", isAlert ? "text-ink" : "text-ink-3")} />
+                    <Icon className={clsx("size-3", prominent ? "text-ink" : "text-ink-3")} />
                     {severity ? (
                       <span
                         className={clsx(
@@ -94,11 +123,11 @@ export function Timeline({ entries }: { entries: TimelineEntry[] }) {
                     <time dateTime={entry.timestamp} className="font-mono text-xs tabular-nums text-ink-3">
                       {timeFormat.format(new Date(entry.timestamp))}
                     </time>
-                    <span className={clsx("text-sm font-medium", isAlert ? "text-ink" : "text-ink-2")}>
-                      {isAlert ? entry.title : labelFor(entry.title.replace(/ /g, "_"))}
+                    <span className={clsx("text-sm font-medium", prominent ? "text-ink" : "text-ink-2")}>
+                      {entry.kind === "note" ? labelFor(entry.title.replace(/ /g, "_")) : entry.title}
                     </span>
                     <span className="rounded bg-surface-3 px-1.5 text-[10px] tracking-wide text-ink-3 uppercase">
-                      {labelFor(entry.source)}
+                      {entry.source.includes(".") || entry.source.includes(" ") ? entry.source : labelFor(entry.source)}
                     </span>
                     {isAlert ? (
                       <Link

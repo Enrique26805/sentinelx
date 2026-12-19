@@ -43,6 +43,12 @@ CI regenerates the types before type checking. If a backend change breaks a
 screen (a renamed field, say), CI fails on that pull request instead of the
 dashboard breaking at runtime.
 
+This happened for real while this milestone's pull request was open: the
+backend added a required `case_ref` field to incidents and new timeline entry
+kinds (`investigation`, `evidence`, `event`). Regenerating the types made the
+mock data stop compiling until it had `case_ref`, and the timeline now gives
+each new kind its own icon instead of treating them as notes.
+
 `allOf<T>()` in `types.ts` is a small trick: it makes TypeScript check that a
 list such as `INCIDENT_STATUSES` contains every value of the union type. If the
 backend adds a status, the list stops compiling until someone adds it.
@@ -150,7 +156,7 @@ Leave `SENTINELX_API_URL` unset to use the synthetic data.
 
 ## Tests
 
-43 unit and component tests, plus 4 integration tests that run only when
+44 unit and component tests, plus 4 integration tests that run only when
 `SENTINELX_IT_API_URL` points at a running backend. I ran those against a
 local backend (SQLite) with imported alerts and they passed: health, alert
 listing, a status change and its undo, and a 404 for a missing incident. I

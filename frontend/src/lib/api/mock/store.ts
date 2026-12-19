@@ -53,6 +53,7 @@ export class MockStore {
         title: i.title,
         severity: i.severity,
         status: i.status,
+        case_ref: i.case_ref,
         created_at: i.created_at,
         updated_at: i.updated_at,
         alert_count: this.alerts.filter((a) => a.incident_id === i.id).length,

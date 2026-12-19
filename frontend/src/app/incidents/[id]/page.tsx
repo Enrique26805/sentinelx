@@ -78,6 +78,11 @@ function IncidentHeader({ incident }: { incident: Incident }) {
         <SeverityBadge severity={incident.severity} />
         <StatusPill status={incident.status} />
         <span className="font-mono text-xs text-ink-3">{incidentRef(incident.id)}</span>
+        {incident.case_ref ? (
+          <span className="font-mono text-xs text-ink-3" title="Case in the incident response store">
+            · Case {incident.case_ref}
+          </span>
+        ) : null}
         <span className="ml-auto text-xs text-ink-3">
           Opened {formatDateTime(incident.created_at)} · Updated {formatDateTime(incident.updated_at)}
         </span>

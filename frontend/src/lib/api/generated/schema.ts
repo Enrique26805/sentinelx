@@ -394,6 +394,52 @@ export interface components {
              */
             status: "new" | "triaged" | "closed";
         };
+        /** AttackTimelineEntry */
+        AttackTimelineEntry: {
+            /** Actor */
+            actor?: string | null;
+            /** Description */
+            description: string;
+            /** End */
+            end?: string | null;
+            /** Evidence Id */
+            evidence_id?: string | null;
+            /** Host */
+            host?: string | null;
+            /** Record Ids */
+            record_ids?: string[];
+            /** Severity */
+            severity?: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "auth" | "endpoint" | "network" | "threat_intel" | "case";
+            /** Technique */
+            technique?: string | null;
+            /** Timestamp */
+            timestamp: string;
+        };
+        /** Entity */
+        Entity: {
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "ip" | "user" | "host" | "domain" | "sha256" | "cve";
+            /** Value */
+            value: string;
+        };
+        /** EntityRef */
+        EntityRef: {
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "ip" | "user" | "host" | "domain" | "sha256" | "cve";
+            /** Value */
+            value: string;
+        };
         /** EvidenceRead */
         EvidenceRead: {
             /**
@@ -430,6 +476,39 @@ export interface components {
             summary: string;
             /** Tool */
             tool: string;
+        };
+        /** Finding */
+        Finding: {
+            /**
+             * Benign Context
+             * @default false
+             */
+            benign_context: boolean;
+            /**
+             * Confidence
+             * @enum {string}
+             */
+            confidence: "observed" | "derived" | "external" | "hypothesis";
+            /** Detail */
+            detail: string;
+            /** Entities */
+            entities?: components["schemas"]["Entity"][];
+            /** Evidence Ids */
+            evidence_ids?: string[];
+            /** First Seen */
+            first_seen?: string | null;
+            /** Id */
+            id: string;
+            /** Last Seen */
+            last_seen?: string | null;
+            /** Points */
+            points: number;
+            /** Record Ids */
+            record_ids?: string[];
+            /** Techniques */
+            techniques?: string[];
+            /** Title */
+            title: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -485,6 +564,8 @@ export interface components {
         IncidentRead: {
             /** Alerts */
             alerts: components["schemas"]["AlertRead"][];
+            /** Case Ref */
+            case_ref: string | null;
             /**
              * Created At
              * Format: date-time
@@ -518,6 +599,8 @@ export interface components {
         IncidentSummary: {
             /** Alert Count */
             alert_count: number;
+            /** Case Ref */
+            case_ref: string | null;
             /**
              * Created At
              * Format: date-time
@@ -558,20 +641,28 @@ export interface components {
          * InvestigationCreate
          * @description Start an investigation.
          *
-         *     `playbook` mode runs a fixed, deterministic sequence of read-only tools and
-         *     needs no AI model. `agent` mode lets the local LangGraph agent choose tools
-         *     and needs Ollama running. Give a target IP or user (playbook), or a
-         *     natural-language request (agent), or both.
+         *     `engine` mode (the default) runs SentinelX's deterministic investigation
+         *     engine: no AI model, same input gives the same result. `agent` mode lets
+         *     the local LangGraph agent choose tools and needs Ollama running. Give a
+         *     target IP or user, or a request whose text contains indicators (IPs,
+         *     users, hosts, domains, hashes, CVEs), or both. `playbook` is accepted as
+         *     an old name for `engine`.
          */
         InvestigationCreate: {
             /** Incident Id */
             incident_id?: number | null;
             /**
              * Mode
-             * @default playbook
+             * @default engine
              * @enum {string}
              */
-            mode: "playbook" | "agent";
+            mode: "engine" | "agent";
+            /**
+             * Open Case
+             * @description Engine mode: file a case in the incident response store when the verdict is suspicious or malicious.
+             * @default false
+             */
+            open_case: boolean;
             /**
              * Request
              * @default
@@ -595,6 +686,8 @@ export interface components {
         };
         /** InvestigationRead */
         InvestigationRead: {
+            /** Case Ref */
+            case_ref: string | null;
             /**
              * Created At
              * Format: date-time
@@ -614,10 +707,16 @@ export interface components {
              * Mode
              * @enum {string}
              */
-            mode: "playbook" | "agent";
+            mode: "engine" | "agent";
+            /** Open Case */
+            open_case: boolean;
             report: components["schemas"]["InvestigationReport"] | null;
             /** Request */
             request: string;
+            /** Score */
+            score: number | null;
+            /** Severity */
+            severity: ("low" | "medium" | "high" | "critical") | null;
             /** Started At */
             started_at: string | null;
             /**
@@ -631,11 +730,19 @@ export interface components {
             target_ip: string | null;
             /** Target User */
             target_user: string | null;
+            /** Verdict */
+            verdict: ("benign" | "suspicious" | "malicious" | "inconclusive") | null;
         };
         /** InvestigationReport */
         InvestigationReport: {
+            /** Case Ref */
+            case_ref?: string | null;
+            /** Entities */
+            entities?: components["schemas"]["EntityRef"][];
             /** Facts */
             facts: string[];
+            /** Findings */
+            findings?: components["schemas"]["Finding"][];
             /** Hypotheses */
             hypotheses: string[];
             /** Limitations */
@@ -644,13 +751,33 @@ export interface components {
             pending_actions?: {
                 [key: string]: unknown;
             }[];
+            /** Proposed Actions */
+            proposed_actions?: components["schemas"]["ProposedAction"][];
             /** Recommended Actions */
             recommended_actions: string[];
+            /** Score */
+            score?: number | null;
+            /** Severity */
+            severity?: ("low" | "medium" | "high" | "critical") | null;
+            /** Severity Rationale */
+            severity_rationale?: string[];
             /** Summary */
             summary: string;
+            /** Techniques */
+            techniques?: components["schemas"]["TechniqueMapping"][];
+            /** Timeline */
+            timeline?: components["schemas"]["AttackTimelineEntry"][];
+            /** Tool Calls */
+            tool_calls?: number | null;
+            /** Unavailable Servers */
+            unavailable_servers?: string[];
+            /** Verdict */
+            verdict?: ("benign" | "suspicious" | "malicious" | "inconclusive") | null;
         };
         /** InvestigationSummary */
         InvestigationSummary: {
+            /** Case Ref */
+            case_ref: string | null;
             /**
              * Created At
              * Format: date-time
@@ -668,9 +795,15 @@ export interface components {
              * Mode
              * @enum {string}
              */
-            mode: "playbook" | "agent";
+            mode: "engine" | "agent";
+            /** Open Case */
+            open_case: boolean;
             /** Request */
             request: string;
+            /** Score */
+            score: number | null;
+            /** Severity */
+            severity: ("low" | "medium" | "high" | "critical") | null;
             /** Started At */
             started_at: string | null;
             /**
@@ -682,6 +815,8 @@ export interface components {
             target_ip: string | null;
             /** Target User */
             target_user: string | null;
+            /** Verdict */
+            verdict: ("benign" | "suspicious" | "malicious" | "inconclusive") | null;
         };
         /** NoteCreate */
         NoteCreate: {
@@ -707,6 +842,20 @@ export interface components {
             kind: string;
             /** Message */
             message: string;
+        };
+        /** ProposedAction */
+        ProposedAction: {
+            /** Action */
+            action: string;
+            /** Justification */
+            justification: string;
+            /**
+             * Requires Approval
+             * @default true
+             */
+            requires_approval: boolean;
+            /** Target */
+            target: string;
         };
         /** StepRead */
         StepRead: {
@@ -752,6 +901,17 @@ export interface components {
              */
             name: string;
         };
+        /** TechniqueMapping */
+        TechniqueMapping: {
+            /** Evidence Ids */
+            evidence_ids?: string[];
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Tactic */
+            tactic: string;
+        };
         /** Timeline */
         Timeline: {
             /** Entries */
@@ -770,7 +930,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "alert" | "note" | "investigation" | "evidence";
+            kind: "alert" | "note" | "investigation" | "evidence" | "event";
             /** Ref Id */
             ref_id: number;
             /** Ref Type */
