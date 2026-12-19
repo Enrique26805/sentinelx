@@ -1,7 +1,8 @@
 # SentinelX analyst dashboard
 
-The web interface for SentinelX: the alert queue, incidents, the AI agent's
-investigations, and anomaly and threat-intelligence panels.
+The web interface for SentinelX: an overview, the alert queue, incidents,
+live investigations by the engine or the AI agent, and anomaly and
+threat-intelligence panels.
 
 Built with [Next.js](https://nextjs.org/) (App Router, React Server
 Components), TypeScript and Tailwind CSS. All data is synthetic.
@@ -30,9 +31,20 @@ SENTINELX_API_URL=http://127.0.0.1:8000 npm run dev
 $env:SENTINELX_API_URL = "http://127.0.0.1:8000"; npm run dev
 ```
 
-The sidebar shows which source is in use ("Demo data" or "Live backend").
-The variable is read only on the dashboard's server; the browser never talks
-to the backend directly.
+If the backend requires API keys (`SENTINELX_AUTH_REQUIRED=true`), create one
+for the dashboard and pass it too:
+
+```bash
+# from the repository root
+uv run --locked python -m sentinelx.backend create-key --name dashboard --role analyst
+# then, in frontend/
+SENTINELX_API_URL=http://127.0.0.1:8000 SENTINELX_API_KEY=sx_... npm run dev
+```
+
+The sidebar shows which source is in use ("Demo data" or "Live backend") and
+who the dashboard acts as.
+Both variables are read only on the dashboard's server; the browser never
+talks to the backend directly and never sees the key.
 
 ## The API contract
 

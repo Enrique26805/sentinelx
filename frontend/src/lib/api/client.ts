@@ -12,6 +12,7 @@ import type {
   AlertQuery,
   AlertStatus,
   Health,
+  WhoAmI,
   Incident,
   IncidentListResponse,
   IncidentQuery,
@@ -23,11 +24,14 @@ import type {
   Note,
   Timeline,
 } from "./types";
+import type { AnomalyReport, IndicatorType, IntelResult } from "./threats";
 
 export interface SentinelApi {
   /** "mock" or "http", shown in the sidebar so nobody mistakes demo data for real data. */
   readonly kind: "mock" | "http";
   health(): Promise<Health>;
+  /** Who the dashboard acts as on the backend, and with which role. */
+  whoAmI(): Promise<WhoAmI>;
   listAlerts(query?: AlertQuery): Promise<AlertListResponse>;
   getAlert(id: number): Promise<Alert | null>;
   updateAlertStatus(id: number, status: AlertStatus): Promise<Alert>;
@@ -40,4 +44,8 @@ export interface SentinelApi {
   getInvestigation(id: number): Promise<Investigation | null>;
   /** Queue an investigation. It runs in the background; follow it with the events stream. */
   startInvestigation(body: InvestigationCreate): Promise<Investigation>;
+  /** Anomaly model results, or null if this backend does not offer them yet. */
+  getAnomalies(): Promise<AnomalyReport | null>;
+  /** Look one indicator up, or null if this backend does not offer lookups yet. */
+  lookupIndicator(type: IndicatorType, value: string): Promise<IntelResult | null>;
 }

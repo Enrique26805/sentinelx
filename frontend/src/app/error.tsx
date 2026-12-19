@@ -16,8 +16,9 @@ export default function PageError({ error, reset }: { error: Error & { digest?: 
       <div role="alert" className="rounded-lg border border-sev-critical/40 bg-sev-critical/5 p-8">
         <h2 className="text-base font-semibold">This page could not load its data</h2>
         <p className="mt-1 max-w-xl text-sm text-ink-2">
-          The SentinelX API may be stopped or unreachable. Check that the backend is running and
-          that SENTINELX_API_URL points to it, then try again.
+          The SentinelX API may be stopped, unreachable, or refusing the dashboard&apos;s API key.
+          Check that the backend is running, that SENTINELX_API_URL points to it, and, if the
+          backend requires keys, that SENTINELX_API_KEY is set. Then try again.
         </p>
         {error.digest ? <p className="mt-2 font-mono text-xs text-ink-3">Error id: {error.digest}</p> : null}
         <button

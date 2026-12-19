@@ -10,6 +10,7 @@
 import type { SentinelApi } from "./client";
 import { buildAlertList } from "./filters";
 import { filterIncidents } from "./mock/mockApi";
+import { normalizeIntel, type AnomalyReport } from "./threats";
 import type {
   Alert,
   Health,
@@ -19,6 +20,7 @@ import type {
   InvestigationSummary,
   Note,
   Timeline,
+  WhoAmI,
 } from "./types";
 
 export class ApiError extends Error {
@@ -39,13 +41,21 @@ type Fetch = typeof fetch;
 /** The shape of AlertPage and IncidentPage in the contract. */
 type Page<T> = { items: T[]; total: number; limit: number; offset: number };
 
-export function createHttpApi(baseUrl: string, fetchImpl: Fetch = fetch): SentinelApi {
+/**
+ * @param apiKey Sent as the X-API-Key header on every request. The backend
+ *   uses it to know who is asking and which role they have.
+ */
+export function createHttpApi(baseUrl: string, fetchImpl: Fetch = fetch, apiKey?: string): SentinelApi {
   const root = baseUrl.replace(/\/+$/, "");
 
   async function request<T>(path: string, init?: RequestInit): Promise<T> {
     const res = await fetchImpl(`${root}/api/v1${path}`, {
       ...init,
-      headers: { Accept: "application/json", ...(init?.body ? { "Content-Type": "application/json" } : {}) },
+      headers: {
+        Accept: "application/json",
+        ...(init?.body ? { "Content-Type": "application/json" } : {}),
+        ...(apiKey ? { "X-API-Key": apiKey } : {}),
+      },
       cache: "no-store",
       signal: AbortSignal.timeout(10_000),
     });
@@ -88,6 +98,7 @@ export function createHttpApi(baseUrl: string, fetchImpl: Fetch = fetch): Sentin
   return {
     kind: "http",
     health: () => request<Health>("/health"),
+    whoAmI: () => request<WhoAmI>("/me"),
     async listAlerts(query = {}) {
       const all = await readAll<Alert>("/alerts");
       return buildAlertList(all, query, new Date().toISOString());
@@ -117,5 +128,12 @@ export function createHttpApi(baseUrl: string, fetchImpl: Fetch = fetch): Sentin
     getInvestigation: (id) => getOrNull<Investigation>(`/investigations/${id}`),
     startInvestigation: (body) =>
       request<Investigation>("/investigations", { method: "POST", body: JSON.stringify(body) }),
+    // These two endpoints are not in the backend yet: a 404 means "not offered", shown as such.
+    getAnomalies: () => getOrNull<AnomalyReport>("/anomalies?limit=25"),
+    async lookupIndicator(type, value) {
+      const params = new URLSearchParams({ type, value });
+      const raw = await getOrNull<Record<string, unknown>>(`/threat-intel?${params}`);
+      return raw ? normalizeIntel(type, value, raw) : null;
+    },
   };
 }

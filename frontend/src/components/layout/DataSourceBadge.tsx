@@ -1,5 +1,6 @@
 import clsx from "clsx";
 import { getApi } from "@/lib/api";
+import { ApiError } from "@/lib/api/http";
 
 /**
  * Shows where the dashboard's data comes from: the built-in synthetic data,
@@ -17,7 +18,12 @@ export async function DataSourceBadge() {
   }
   // Read the health first and build the JSX afterwards: errors thrown while
   // rendering belong to error boundaries, not try/catch.
-  const health = await api.health().catch(() => null);
+  const [health, meOrError] = await Promise.all([
+    api.health().catch(() => null),
+    api.whoAmI().catch((error: unknown) => error),
+  ]);
+  const me = meOrError instanceof Error ? null : (meOrError as Awaited<ReturnType<typeof api.whoAmI>>);
+  const keyRefused = meOrError instanceof ApiError && (meOrError.status === 401 || meOrError.status === 403);
   if (!health) {
     return (
       <Badge tone="bad" label="Backend unreachable">
@@ -25,9 +31,22 @@ export async function DataSourceBadge() {
       </Badge>
     );
   }
+  if (keyRefused) {
+    return (
+      <Badge tone="warn" label="API key needed">
+        The backend refused the dashboard. Set SENTINELX_API_KEY to a valid key.
+      </Badge>
+    );
+  }
+  const identity = me ? (
+    <div>
+      Acting as {me.name} ({me.role}){me.authenticated ? "" : ", no API key"}
+    </div>
+  ) : null;
   return health.status === "ok" ? (
     <Badge tone="ok" label="Live backend">
       API {health.version} · database ok
+      {identity}
     </Badge>
   ) : (
     <Badge tone="warn" label="Backend degraded">
