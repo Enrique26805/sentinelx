@@ -287,7 +287,9 @@ uv run --locked python -m sentinelx.ml evaluate --report docs/ml-evaluation.md
 uv run --locked python -m sentinelx.ml score --limit 10
 ```
 
-The model is saved to `data/models/anomaly_iforest.joblib`. Results and a
+The `sentinelx-anomaly` MCP server exposes the model as tools
+(`get_anomalies`, `score_ip_activity`). The model is saved to
+`data/models/anomaly_iforest.joblib`. Results and a
 comparison with the rule-based detections are in `docs/ml-evaluation.md`; the
 lesson is `docs/learning-notes/milestone-ml-anomaly-detection.md`.
 
@@ -314,7 +316,9 @@ uv run --locked python -m sentinelx.rag search "one password tried against many 
 uv run --locked python -m sentinelx.rag evaluate --report docs/rag-evaluation.md
 ```
 
-Set `SENTINELX_QDRANT_URL` to use a Qdrant server instead. The lesson is
+The `sentinelx-knowledge` MCP server exposes it as tools (`search_knowledge`,
+`get_knowledge_document`). Set `SENTINELX_QDRANT_URL` to use a Qdrant server
+instead. The lesson is
 `docs/learning-notes/milestone-rag-knowledge-base.md`.
 
 ## MCP building blocks

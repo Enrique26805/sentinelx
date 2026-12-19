@@ -70,4 +70,14 @@ DEFAULT_SERVERS: tuple[ServerSpec, ...] = (
         "Incident cases, evidence, reports and approval requests",
         module="sentinelx.servers.incident_response_server",
     ),
+    ServerSpec(
+        "sentinelx-anomaly",
+        "Isolation Forest anomaly scores for (IP, hour) windows, with reasons",
+        module="sentinelx.servers.anomaly_server",
+    ),
+    ServerSpec(
+        "sentinelx-knowledge",
+        "Cited ATT&CK summaries, runbooks and past incidents (RAG retrieval)",
+        module="sentinelx.servers.knowledge_server",
+    ),
 )
