@@ -10,7 +10,7 @@
 import type { SentinelApi } from "./client";
 import { buildAlertList } from "./filters";
 import { filterIncidents } from "./mock/mockApi";
-import { normalizeIntel, type AnomalyReport } from "./threats";
+import type { AnomalyReport, IntelResult } from "./threats";
 import type {
   Alert,
   Health,
@@ -22,6 +22,9 @@ import type {
   CaseSummary,
   Investigation,
   InvestigationSummary,
+  KnowledgeSearch,
+  McpServerHealth,
+  McpTool,
   Note,
   Timeline,
   WhoAmI,
@@ -132,7 +135,7 @@ export function createHttpApi(baseUrl: string, fetchImpl: Fetch = fetch, apiKey?
     getInvestigation: (id) => getOrNull<Investigation>(`/investigations/${id}`),
     startInvestigation: (body) =>
       request<Investigation>("/investigations", { method: "POST", body: JSON.stringify(body) }),
-    // These two endpoints are not in the backend yet: a 404 means "not offered", shown as such.
+    // Older backends lack these endpoints: a 404 means "not offered", shown as such.
     getAnomalies: () => getOrNull<AnomalyReport>("/anomalies?limit=25"),
     listApprovals: (status) => request<Approval[]>(status ? `/approvals?status=${status}` : "/approvals"),
     decideApproval: (id, decision) =>
@@ -151,10 +154,13 @@ export function createHttpApi(baseUrl: string, fetchImpl: Fetch = fetch, apiKey?
         throw error;
       }
     },
-    async lookupIndicator(type, value) {
-      const params = new URLSearchParams({ type, value });
-      const raw = await getOrNull<Record<string, unknown>>(`/threat-intel?${params}`);
-      return raw ? normalizeIntel(type, value, raw) : null;
+    lookupIndicator(type, value) {
+      return getOrNull<IntelResult>(`/threat-intel?${new URLSearchParams({ type, value })}`);
     },
+    searchKnowledge(query, limit = 8) {
+      return getOrNull<KnowledgeSearch>(`/knowledge/search?${new URLSearchParams({ q: query, limit: String(limit) })}`);
+    },
+    listMcpServers: () => getOrNull<McpServerHealth[]>("/mcp/servers"),
+    listMcpTools: () => getOrNull<McpTool[]>("/mcp/tools"),
   };
 }

@@ -1,68 +1,33 @@
 /**
  * Anomaly scores and threat-intelligence lookups.
  *
- * In SentinelX these live in MCP servers (sentinelx-anomaly and
- * sentinelx-threat-intel). The backend does not publish REST endpoints for
- * them yet, so these types follow the MCP tools' own output, which is what we
- * asked the backend to pass through. When the endpoints appear in
- * docs/api/openapi.json, swap these hand-written types for generated ones.
+ * These live in MCP servers (sentinelx-anomaly and sentinelx-threat-intel).
+ * The backend serves them at GET /anomalies and GET /threat-intel through a
+ * long-lived MCP connection, so the types come from the OpenAPI contract.
+ * The mock reads answers recorded from the MCP tools themselves, and
+ * `normalizeIntel` turns those into the backend's normalised shape.
  */
 
-export interface AnomalyFeature {
-  feature: string;
-  description: string;
-  value: number;
-  baseline_median: number;
-  /** How many "typical spreads" away from normal this value is. */
-  robust_z: number;
-}
+import type { components } from "./generated/schema";
 
+type Schemas = components["schemas"];
+
+export type AnomalyFeature = Schemas["FeatureExplanation"];
 /** One (entity, hour) window the Isolation Forest scored. */
-export interface AnomalyWindow {
-  entity: string;
-  window_start: string;
-  window_end: string;
-  /** 0 to 1; higher is more unusual. */
-  anomaly_score: number;
-  is_anomaly: boolean;
-  users: string[];
-  hosts: string[];
-  event_counts: Record<string, number>;
-  top_features: AnomalyFeature[];
-  event_ids: string[];
-  event_ids_truncated?: boolean;
-}
-
-export interface AnomalyReport {
-  source: string;
-  simulated: boolean;
-  interpretation: string;
-  /** Windows scoring at or above this count as anomalies. */
-  threshold: number;
-  windows_scored: number;
-  anomalous_windows: number;
-  windows: AnomalyWindow[];
-}
+export type AnomalyWindow = Schemas["AnomalyWindow"];
+export type AnomalyReport = Schemas["AnomalyList"];
 
 export const INDICATOR_TYPES = ["ip", "domain", "sha256", "cve"] as const;
 export type IndicatorType = (typeof INDICATOR_TYPES)[number];
 
-/** A threat-intelligence answer, normalised across indicator types. */
-export interface IntelResult {
-  type: IndicatorType;
-  value: string;
-  found: boolean;
-  /** malicious, suspicious, benign, unknown, or for CVEs known_exploited / not_listed. */
-  label: string;
-  /** 0 to 100 when the source gives one. */
-  confidence: number | null;
-  reason: string;
-  tags: string[];
-  source: string;
-  simulated: boolean;
-  /** Any extra fields the source sent (category, resolves_to, vendor...). */
-  extra: Record<string, string>;
-}
+/**
+ * A threat-intelligence answer, normalised across indicator types:
+ * type, value, found, label, confidence, reason, tags, source, simulated, and
+ * the source's original answer in `details`.
+ * `label` is malicious, suspicious, benign, unknown, or for CVEs
+ * known_exploited / not_listed.
+ */
+export type IntelResult = Schemas["ThreatIntelResult"];
 
 const KNOWN = new Set([
   "ip",
@@ -83,17 +48,15 @@ const KNOWN = new Set([
   "domain",
 ]);
 
-/** Turn any of the threat-intel tools' answers into one shape for the screen. */
+/**
+ * Turn a threat-intel MCP tool's raw answer into the backend's normalised
+ * shape (used by the mock, which replays raw tool answers). CVE lookups answer
+ * with in_sample/entry/message instead of found/label/reason.
+ */
 export function normalizeIntel(type: IndicatorType, value: string, raw: Record<string, unknown>): IntelResult {
   const text = (v: unknown) => (typeof v === "string" ? v : "");
-  const extra: Record<string, string> = {};
-  for (const [k, v] of Object.entries(raw)) {
-    if (!KNOWN.has(k) && v !== null && v !== undefined) extra[k] = typeof v === "string" ? v : JSON.stringify(v);
-  }
   if (type === "cve") {
     const listed = raw.in_sample === true;
-    const entry = (raw.entry ?? {}) as Record<string, unknown>;
-    for (const [k, v] of Object.entries(entry)) extra[k] = String(v);
     return {
       type,
       value,
@@ -104,7 +67,7 @@ export function normalizeIntel(type: IndicatorType, value: string, raw: Record<s
       tags: [],
       source: text(raw.source),
       simulated: raw.simulated !== false,
-      extra,
+      details: raw,
     };
   }
   return {
@@ -117,8 +80,27 @@ export function normalizeIntel(type: IndicatorType, value: string, raw: Record<s
     tags: Array.isArray(raw.tags) ? raw.tags.filter((t): t is string => typeof t === "string") : [],
     source: text(raw.source),
     simulated: raw.simulated !== false,
-    extra,
+    details: raw,
   };
+}
+
+/**
+ * Extra facts from the source's original answer worth showing (category,
+ * resolves_to, a CVE's vendor and product...), skipping what the card
+ * already shows.
+ */
+export function intelExtras(result: IntelResult): Record<string, string> {
+  const extra: Record<string, string> = {};
+  const details = result.details ?? {};
+  for (const [k, v] of Object.entries(details)) {
+    if (KNOWN.has(k) || v === null || v === undefined) continue;
+    extra[k] = typeof v === "string" ? v : JSON.stringify(v);
+  }
+  const entry = details.entry;
+  if (entry && typeof entry === "object") {
+    for (const [k, v] of Object.entries(entry as Record<string, unknown>)) extra[k] = String(v);
+  }
+  return extra;
 }
 
 /** Check an indicator's format before looking it up, like the MCP server does. */

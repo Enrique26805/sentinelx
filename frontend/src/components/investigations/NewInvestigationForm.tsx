@@ -82,10 +82,26 @@ export function NewInvestigationForm({ defaults }: { defaults: InvestigationDefa
           <span>
             <span className="text-sm font-medium">AI agent</span>
             <span className="block text-xs text-ink-3">
-              The LangGraph agent chooses which tools to call. Needs Ollama running on the backend machine.
+              The LangGraph agent chooses each tool and explains why, then writes a narrative that is checked
+              against the evidence. Proposed actions wait for a person.
             </span>
           </span>
         </label>
+      </fieldset>
+      <fieldset className="space-y-1.5">
+        <legend className="text-sm font-medium">
+          Agent planner <span className="font-normal text-ink-3">(AI agent only)</span>
+        </legend>
+        <div className="flex flex-wrap gap-4 text-sm text-ink-2">
+          <label className="flex items-center gap-1.5">
+            <input type="radio" name="planner" value="heuristic" defaultChecked className="accent-sky-400" />
+            Rule-based (needs nothing installed)
+          </label>
+          <label className="flex items-center gap-1.5">
+            <input type="radio" name="planner" value="ollama" className="accent-sky-400" />
+            Local language model (needs Ollama)
+          </label>
+        </div>
       </fieldset>
       <label className="flex items-center gap-2 text-sm text-ink-2">
         <input type="checkbox" name="open_case" className="accent-sky-400" />

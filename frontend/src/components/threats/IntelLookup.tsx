@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import Link from "next/link";
-import { INDICATOR_TYPES, type IndicatorType, type IntelResult } from "@/lib/api/threats";
+import { INDICATOR_TYPES, intelExtras, type IndicatorType, type IntelResult } from "@/lib/api/threats";
 import { labelFor } from "@/lib/format";
 
 const LABEL_STYLES: Record<string, string> = {
@@ -54,6 +54,8 @@ export function IntelLookupForm({ type, value }: { type: IndicatorType; value: s
 }
 
 export function IntelResultCard({ result }: { result: IntelResult }) {
+  const tags = result.tags ?? [];
+  const extra = intelExtras(result);
   return (
     <div className="space-y-3 rounded-md border border-line bg-surface-2 p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -71,14 +73,14 @@ export function IntelResultCard({ result }: { result: IntelResult }) {
         ) : null}
       </div>
       {result.reason ? <p className="text-sm text-ink-2">{result.reason}</p> : null}
-      {result.tags.length || Object.keys(result.extra).length ? (
+      {tags.length || Object.keys(extra).length ? (
         <div className="flex flex-wrap gap-1.5">
-          {result.tags.map((t) => (
+          {tags.map((t) => (
             <span key={t} className="rounded bg-surface-3 px-1.5 py-0.5 text-[11px] text-ink-2">
               {t}
             </span>
           ))}
-          {Object.entries(result.extra).map(([k, v]) => (
+          {Object.entries(extra).map(([k, v]) => (
             <span key={k} className="rounded border border-line px-1.5 py-0.5 text-[11px] text-ink-3">
               {labelFor(k)}: <span className="font-mono text-ink-2">{v}</span>
             </span>

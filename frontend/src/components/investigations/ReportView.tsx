@@ -6,6 +6,8 @@ import { SeverityBadge } from "@/components/ui/SeverityBadge";
 import type { AttackTimelineEntry, Investigation, InvestigationReport } from "@/lib/api/types";
 import { formatDateTime, labelFor } from "@/lib/format";
 import { TACTIC_ORDER } from "@/lib/mitre";
+import { KnowledgeResults } from "@/components/knowledge/KnowledgeResults";
+import { AgentPanel } from "./AgentPanel";
 import { ConfidenceTag } from "./ConfidenceTag";
 import { VerdictBadge } from "./VerdictBadge";
 
@@ -220,6 +222,7 @@ export function ReportView({ investigation }: { investigation: Investigation }) 
   return (
     <div className="space-y-5">
       <Assessment investigation={investigation} report={report} />
+      {report.agent ? <AgentPanel agent={report.agent} /> : null}
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-5">
           <Findings report={report} />
@@ -232,6 +235,14 @@ export function ReportView({ investigation }: { investigation: Investigation }) 
               <Bullets items={report.hypotheses} empty="No hypotheses: every statement above is backed by evidence." />
             </Card>
           </div>
+          {report.knowledge?.length ? (
+            <Card title={`Reference knowledge (${report.knowledge.length})`}>
+              <KnowledgeResults
+                passages={report.knowledge}
+                notice="Retrieved from the knowledge base for the techniques found. This explains what the behaviour usually means; it is not evidence that it happened here."
+              />
+            </Card>
+          ) : null}
         </div>
         <div className="space-y-5">
           <ProposedActions report={report} caseRef={investigation.case_ref} />
