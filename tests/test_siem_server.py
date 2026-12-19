@@ -1,5 +1,7 @@
 import json
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from sentinelx.servers.siem_server import (
@@ -7,6 +9,7 @@ from sentinelx.servers.siem_server import (
     get_event_summary,
     get_events_by_ip,
     investigate_ip,
+    load_events,
 )
 
 
@@ -46,6 +49,15 @@ class SIEMServerTests(unittest.TestCase):
         self.assertIn("203.0.113.45", result)
         self.assertIn("get_events_by_ip", result)
         self.assertIn("Separate facts", result)
+
+    def test_missing_log_file_explains_how_to_generate_it(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "auth_events.jsonl"
+            with patch("sentinelx.servers.siem_server.LOG_FILE", missing):
+                with self.assertRaises(FileNotFoundError) as caught:
+                    load_events()
+
+        self.assertIn("sentinelx.synthetic.generate_auth_logs", str(caught.exception))
 
 
 if __name__ == "__main__":
