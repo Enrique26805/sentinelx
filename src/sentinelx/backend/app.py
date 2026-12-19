@@ -4,13 +4,17 @@
 throwaway database), while `uvicorn` calls it with the real environment.
 """
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from sentinelx.backend.api import alerts, health, incidents
+from sentinelx.backend.api import alerts, health, incidents, investigations
 from sentinelx.backend.config import Settings, get_settings
 from sentinelx.backend.db import make_engine, make_session_factory
+from sentinelx.backend.investigations import DEFAULT_RUNNERS, Runner, mark_interrupted
 from sentinelx.backend.services import ConflictError, NotFoundError
 
 API_PREFIX = "/api/v1"
@@ -22,14 +26,28 @@ dashboard. Nothing here connects to real systems or takes response actions.
 """
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, runners: dict[str, Runner] | None = None
+) -> FastAPI:
     settings = settings or get_settings()
     engine = make_engine(settings.database_url)
+    session_factory = make_session_factory(engine)
 
-    app = FastAPI(title="SentinelX API", version="0.1.0", description=DESCRIPTION)
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        # Investigations that were running when the API last stopped can never
+        # finish; mark them failed so nobody waits on them forever.
+        mark_interrupted(session_factory)
+        yield
+        engine.dispose()
+
+    app = FastAPI(
+        title="SentinelX API", version="0.1.0", description=DESCRIPTION, lifespan=lifespan
+    )
     app.state.settings = settings
     app.state.engine = engine
-    app.state.session_factory = make_session_factory(engine)
+    app.state.session_factory = session_factory
+    app.state.runners = runners or DEFAULT_RUNNERS
 
     app.add_middleware(
         CORSMiddleware,
@@ -48,6 +66,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def conflict(_: Request, error: ConflictError) -> JSONResponse:
         return JSONResponse(status_code=status.HTTP_409_CONFLICT, content={"detail": str(error)})
 
-    for module in (health, alerts, incidents):
+    for module in (health, alerts, incidents, investigations):
         app.include_router(module.router, prefix=API_PREFIX)
     return app

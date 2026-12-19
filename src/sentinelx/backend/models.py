@@ -4,6 +4,10 @@ Vocabulary, because these words are easy to mix up:
   alert    - one finding from a detection rule ("10 failures on jsmith in 5 min")
   incident - a case an analyst works on; it groups one or more related alerts
   note     - an entry in an incident's history (status change, comment, link)
+  investigation - one run of the investigation workflow (playbook or AI agent)
+  step     - one thing an investigation did, such as a tool call, in order
+  evidence - one piece of information an investigation collected, with where
+             it came from (provenance) and how much to trust it (confidence)
 
 Every table has an integer primary key `id`. Foreign keys (`incident_id`)
 point at another table's primary key, which is how rows relate to each other.
@@ -12,7 +16,7 @@ point at another table's primary key, which is how rows relate to each other.
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from sentinelx.backend.db import Base, JSONType, UTCDateTime, utcnow
@@ -20,6 +24,11 @@ from sentinelx.backend.db import Base, JSONType, UTCDateTime, utcnow
 SEVERITIES = ("low", "medium", "high", "critical")
 ALERT_STATUSES = ("new", "triaged", "closed")
 INCIDENT_STATUSES = ("open", "investigating", "contained", "resolved", "closed")
+INVESTIGATION_MODES = ("playbook", "agent")
+INVESTIGATION_STATUSES = ("queued", "running", "completed", "failed")
+# observed: read straight from a record; derived: computed from records;
+# external: from threat intelligence; hypothesis: an interpretation.
+CONFIDENCE_CLASSES = ("observed", "derived", "external", "hypothesis")
 
 
 def severity_rank(severity: str) -> int:
@@ -89,3 +98,80 @@ class IncidentNote(Base):
     data: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
 
     incident: Mapped[Incident] = relationship(back_populates="notes")
+
+
+class Investigation(Base):
+    __tablename__ = "investigations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    incident_id: Mapped[int | None] = mapped_column(
+        ForeignKey("incidents.id", ondelete="SET NULL"), index=True
+    )
+    mode: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16), default="queued", index=True)
+    request: Mapped[str] = mapped_column(Text, default="")
+    target_ip: Mapped[str | None] = mapped_column(String(45), index=True)
+    target_user: Mapped[str | None] = mapped_column(String(100), index=True)
+    # Facts, hypotheses and recommended actions, kept apart on purpose.
+    report: Mapped[dict[str, Any] | None] = mapped_column(JSONType)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+    incident: Mapped[Incident | None] = relationship()
+    steps: Mapped[list["InvestigationStep"]] = relationship(
+        back_populates="investigation",
+        order_by="InvestigationStep.seq",
+        cascade="all, delete-orphan",
+    )
+    evidence: Mapped[list["Evidence"]] = relationship(
+        back_populates="investigation",
+        order_by="Evidence.id",
+        cascade="all, delete-orphan",
+    )
+
+
+class InvestigationStep(Base):
+    __tablename__ = "investigation_steps"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    investigation_id: Mapped[int] = mapped_column(
+        ForeignKey("investigations.id", ondelete="CASCADE"), index=True
+    )
+    seq: Mapped[int] = mapped_column(Integer)  # 1, 2, 3... within one investigation
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    # "status", "tool_call", "denied" or "error"
+    kind: Mapped[str] = mapped_column(String(16))
+    message: Mapped[str] = mapped_column(Text)
+    server: Mapped[str | None] = mapped_column(String(100))
+    tool: Mapped[str | None] = mapped_column(String(100))
+    arguments: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
+    success: Mapped[bool | None] = mapped_column(Boolean)
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+
+    investigation: Mapped[Investigation] = relationship(back_populates="steps")
+
+
+class Evidence(Base):
+    __tablename__ = "evidence"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    investigation_id: Mapped[int] = mapped_column(
+        ForeignKey("investigations.id", ondelete="CASCADE"), index=True
+    )
+    source_server: Mapped[str] = mapped_column(String(100))
+    tool: Mapped[str] = mapped_column(String(100))
+    # The indicator or entity the evidence is about: an IP, a user, a host.
+    entity: Mapped[str | None] = mapped_column(String(256), index=True)
+    confidence: Mapped[str] = mapped_column(String(16))
+    summary: Mapped[str] = mapped_column(Text)
+    observed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())  # when it happened
+    collected_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    # Source record IDs (for example SIEM event IDs) so anyone can re-check it.
+    references: Mapped[list[str]] = mapped_column(JSONType, default=list)
+    data: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)  # normalised view
+    raw: Mapped[Any] = mapped_column(JSONType, default=dict)  # the tool result, unmodified
+    limitations: Mapped[str] = mapped_column(Text, default="")
+
+    investigation: Mapped[Investigation] = relationship(back_populates="evidence")
