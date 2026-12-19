@@ -24,6 +24,8 @@ export type Timeline = Schemas["Timeline"];
 export type TimelineEntry = Schemas["TimelineEntry"];
 export type Technique = Schemas["Technique"];
 export type Health = Schemas["Health"];
+export type WhoAmI = Schemas["WhoAmI"];
+export type Role = WhoAmI["role"];
 
 export type Severity = Alert["severity"];
 export type AlertStatus = Alert["status"];

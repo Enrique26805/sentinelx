@@ -3,6 +3,7 @@ import { buildAlertList } from "../filters";
 import type { IncidentQuery } from "../types";
 import { MOCK_AS_OF } from "./alerts";
 import { MockStore } from "./store";
+import { MOCK_ANOMALIES, mockLookup } from "./threats";
 
 /** Filter incidents the way the list page needs (the API does one value at a time). */
 export function filterIncidents<T extends { status: string; severity: string }>(
@@ -22,6 +23,9 @@ export function createMockApi(store = new MockStore()): SentinelApi {
     kind: "mock",
     async health() {
       return { status: "ok", database: "ok", version: "mock", auth_required: false };
+    },
+    async whoAmI() {
+      return { name: "demo analyst", role: "analyst", authenticated: false, auth_required: false };
     },
     async listAlerts(query = {}) {
       return buildAlertList(store.allAlerts(), query, MOCK_AS_OF);
@@ -63,6 +67,12 @@ export function createMockApi(store = new MockStore()): SentinelApi {
     },
     async startInvestigation(body) {
       return store.startInvestigation(body);
+    },
+    async getAnomalies() {
+      return structuredClone(MOCK_ANOMALIES);
+    },
+    async lookupIndicator(type, value) {
+      return mockLookup(type, value);
     },
   };
 }

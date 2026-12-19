@@ -7,7 +7,7 @@
  * produces the same events from the mock store.
  */
 
-import { backendUrl, getApi } from "@/lib/api";
+import { apiKey, backendUrl, getApi } from "@/lib/api";
 import { parseId } from "@/lib/api/filters";
 import { toStream, watchInvestigation } from "@/lib/api/sse";
 
@@ -26,7 +26,9 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   if (base) {
     // Proxy: stop reading from the backend as soon as the browser goes away.
     const upstream = await fetch(`${base}/api/v1/investigations/${id}/events`, {
-      headers: { Accept: "text/event-stream" },
+      // Our server adds the key as a header. A browser's EventSource cannot set
+      // headers, which is why proxying is safer than putting the key in the URL.
+      headers: { Accept: "text/event-stream", ...(apiKey() ? { "X-API-Key": apiKey()! } : {}) },
       cache: "no-store",
       signal: request.signal,
     }).catch(() => null);
