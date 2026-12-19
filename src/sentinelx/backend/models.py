@@ -123,6 +123,8 @@ class Investigation(Base):
     # Ask the engine to file a case in the incident response store if it
     # concludes the activity is suspicious or malicious.
     open_case: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Agent mode only: "heuristic" (rule-based) or "ollama" (local language model).
+    planner: Mapped[str | None] = mapped_column(String(16))
     # Copied out of the report so lists can show and filter them cheaply.
     verdict: Mapped[str | None] = mapped_column(String(16), index=True)
     severity: Mapped[str | None] = mapped_column(String(16))
