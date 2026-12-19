@@ -504,6 +504,57 @@ async def show_servers() -> int:
         return 0 if all(s["healthy"] for s in manager.health()) else 1
 
 
+def ollama_model() -> str:
+    return os.environ.get("SENTINELX_OLLAMA_MODEL", "qwen2.5:3b")
+
+
+async def run_agent_cli(request: str, planner_name: str, approve: bool, output: str) -> int:
+    from sentinelx.agentic import HeuristicPlanner, LLMPlanner
+    from sentinelx.agentic.runner import run_agent_live
+    from sentinelx.investigation.report import render_markdown
+
+    planner = LLMPlanner.ollama(ollama_model()) if planner_name == "ollama" else HeuristicPlanner()
+
+    async def progress(kind: str, payload: dict[str, Any]) -> None:
+        if kind == "decision":
+            target = payload["tool"] or "finish"
+            print(f"  step {payload['step']}: {target} ({payload['outcome']})", file=sys.stderr)
+
+    async def ask(payload: dict[str, Any]) -> dict[str, str]:
+        print(payload["question"], file=sys.stderr)
+        answers = {}
+        for action in payload["actions"]:
+            reply = input(f"  {action['action']} {action['target']}? [y/N] ").strip().lower()
+            answers[action["key"]] = "approved" if reply in ("y", "yes") else "rejected"
+        return answers
+
+    run = await run_agent_live(
+        request,
+        planner=planner,
+        approval_mode="interrupt" if approve else "defer",
+        approver=ask if approve else None,
+        progress=progress,
+    )
+    if run.status == "no_indicators":
+        print("No IP, user, host, domain, hash or CVE found in the request.", file=sys.stderr)
+        return 2
+    if output == "json":
+        print(json.dumps(run.to_dict(), indent=2, default=str))
+        return 0
+    print(render_markdown(run.assessment))
+    print("## Agent narrative\n")
+    print(run.narrative)
+    print(
+        f"\n(source: {run.narrative_source}; planner: {run.planner}; "
+        f"{len(run.trace)} planning steps; stopped because: {run.finish_reason})"
+    )
+    if run.decisions:
+        print("\n## Approval decisions (recorded only, nothing executed)\n")
+        for key, value in run.decisions.items():
+            print(f"- {key}: {value}")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Connect to SentinelX's local mock security-data servers."
@@ -534,7 +585,28 @@ def main() -> int:
     mode.add_argument(
         "--agent",
         metavar="REQUEST",
-        help="use the local Ollama model to plan a bounded investigation",
+        help="run the LangGraph investigation agent on a natural-language request",
+    )
+    mode.add_argument(
+        "--evaluate",
+        action="store_true",
+        help="score the engine and the agent against the lab's answer key",
+    )
+    parser.add_argument(
+        "--planner",
+        choices=("heuristic", "ollama"),
+        default="heuristic",
+        help="with --agent/--evaluate: who chooses tools (ollama needs a running Ollama)",
+    )
+    parser.add_argument(
+        "--approve",
+        action="store_true",
+        help="with --agent: pause and ask you to approve or reject each proposed action",
+    )
+    parser.add_argument(
+        "--legacy-agent",
+        action="store_true",
+        help="with --agent: use the original Phase 4 agent instead",
     )
     parser.add_argument(
         "--create-case",
@@ -556,8 +628,10 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    if (args.create_case or args.format != "markdown") and args.investigate is None:
-        parser.error("--create-case and --format only work with --investigate.")
+    if args.create_case and args.investigate is None:
+        parser.error("--create-case only works with --investigate.")
+    if args.format != "markdown" and args.investigate is None and args.agent is None:
+        parser.error("--format only works with --investigate or --agent.")
 
     if args.list_tools:
         if args.ip is not None or args.username is not None:
@@ -588,6 +662,16 @@ def main() -> int:
                 investigate_ip=args.investigate_ip,
             )
         )
+
+    if args.evaluate:
+        from sentinelx.agentic.evaluation import main as run_evaluation
+
+        return run_evaluation(include_llm=args.planner == "ollama", model_name=ollama_model())
+
+    if args.agent is not None and not args.legacy_agent:
+        if args.ip is not None or args.username is not None:
+            parser.error("--ip and --username cannot be combined with --agent.")
+        return asyncio.run(run_agent_cli(args.agent, args.planner, args.approve, args.format))
 
     if args.agent is not None:
         if args.ip is not None or args.username is not None:
