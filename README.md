@@ -248,6 +248,22 @@ committed at [docs/api/openapi.json](docs/api/openapi.json); see
 [docs/learning-notes/backend-1-api-and-database.md](docs/learning-notes/backend-1-api-and-database.md)
 for how the backend works.
 
+## Run the anomaly detection model
+
+An Isolation Forest learns what eight normal weeks look like, then scores every
+(source IP, hour) window in the lab week and says which features made a window
+unusual. An anomaly is something to investigate, not proof of an attack.
+
+```shell
+uv run --locked python -m sentinelx.ml train
+uv run --locked python -m sentinelx.ml evaluate --report docs/ml-evaluation.md
+uv run --locked python -m sentinelx.ml score --limit 10
+```
+
+The model is saved to `data/models/anomaly_iforest.joblib`. Results and a
+comparison with the rule-based detections are in `docs/ml-evaluation.md`; the
+lesson is `docs/learning-notes/milestone-ml-anomaly-detection.md`.
+
 ## MCP building blocks
 
 - **Tools** perform an operation, such as counting events or filtering by IP.
