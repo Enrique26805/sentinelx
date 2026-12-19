@@ -30,13 +30,21 @@ whole stack runs with one `docker compose up`.
 - Integrated an **Isolation Forest anomaly detector** and a **hybrid-search RAG
   knowledge base (Qdrant)** as MCP tools. Predictions and retrieved knowledge
   are labelled and kept apart from observed evidence.
-- 227 Python and 91 frontend tests, including end-to-end failure-and-recovery
-  scenarios. CI runs a full-stack Docker Compose smoke test on every pull request.
+- 227 Python tests, 91 dashboard unit tests and 19 Playwright browser tests
+  (with axe-core accessibility checks), including end-to-end
+  failure-and-recovery scenarios. CI runs a full-stack Docker Compose smoke
+  test on every pull request.
 
 (Use only the bullets you can explain in depth. Each one is backed by a lesson
 in `docs/learning-notes/`.)
 
 ## Five-minute demo script
+
+The full shot-by-shot version, with narration, is
+[demo/video-script.md](demo/video-script.md), and
+[demo/windows-guide.md](demo/windows-guide.md) walks through setting up and
+recording it on Windows. Step 3 needs an admin key for the dashboard (Windows
+guide, step A4). The three diagrams to show are in [diagrams.md](diagrams.md).
 
 1. `docker compose up -d --build`, then open http://localhost:3000. Show the
    alert queue (the backend loads the detection rules' alerts on first start).
@@ -72,6 +80,7 @@ in `docs/learning-notes/`.)
 - Synthetic data and mock threat intelligence: the numbers show consistency
   with scenarios we designed, not performance on a real network.
 - The LLM planner has been tested with scripted fake models here. Run the
-  Ollama scorecard yourself before quoting LLM results.
+  Ollama scorecard yourself before quoting LLM results
+  ([Windows guide, part B](demo/windows-guide.md#part-b-score-a-real-local-model-with-ollama)).
 - Single-machine deployment; hosting would need secrets, TLS, mandatory
   authentication and a budget.

@@ -10,6 +10,7 @@ with the commands below. CI runs all of them on every pull request.
 | Python unit, integration and end-to-end | `uv run --locked pytest` | **227 passed** (plus 8 sub-tests) |
 | Backend on PostgreSQL 16 | `SENTINELX_TEST_DATABASE_URL=... uv run --locked pytest tests/backend` | passes in CI (`backend-postgres` job) |
 | Dashboard (Vitest) | `cd frontend && npm test` | **91 passed**, 6 skipped (the skipped ones need a running API) |
+| Dashboard in a real browser (Playwright + axe-core) | `cd frontend && npm run build && npm run test:e2e` | **19 passed** in Chromium (12 analyst journeys, 7 accessibility checks); CI `frontend-e2e` job |
 | Lint and format | `uv run --locked ruff check . && uv run --locked ruff format --check .`; `npm run lint && npm run typecheck` | clean |
 | Full stack | `docker compose up -d --build --wait && python scripts/smoke_test.py` | all checks pass (CI `compose-smoke` job) |
 | Scorecard | `uv run --locked sentinelx --evaluate` | see [evaluation.md](evaluation.md) |
@@ -46,12 +47,32 @@ with the commands below. CI runs all of them on every pull request.
 | Injected instruction in a pasted request | indicator used, instruction ignored |
 | Never-seen IP | benign, "unknown is not safe" stated, no actions |
 
+## Browser tests by area
+
+The Playwright suite starts the built standalone dashboard (the same server the
+Docker image runs) in mock mode, so it needs no backend, and clicks through it
+like an analyst. It runs in order on one worker because the tests share one
+mock store. See
+[frontend milestone 7](learning-notes/frontend-07-standalone-image-and-browser-tests.md).
+
+| Area | File | Tests |
+| --- | --- | ---: |
+| Accessibility (axe-core, WCAG 2 A and AA, fails on serious or critical) on 7 screens | `e2e/accessibility.spec.ts` | 7 |
+| Live investigation streams, then shows the report; invalid IP refused; agent report with grounded narrative | `e2e/investigations.spec.ts` | 3 |
+| Alert queue: filter through the URL, search and open details | `e2e/alerts.spec.ts` | 2 |
+| Approvals: approve with a note; rejecting needs a reason | `e2e/approvals.spec.ts` | 2 |
+| Incidents: timeline accepts a note; status change recorded | `e2e/incidents.spec.ts` | 2 |
+| Overview numbers and every sidebar screen opens | `e2e/navigation.spec.ts` | 2 |
+| CVE lookup and knowledge search | `e2e/threats.spec.ts` | 1 |
+
 ## Known gaps
 
 - The LLM planner is tested with scripted fake models. A real local model's
   scorecard row has to be produced on a machine with Ollama
   (`sentinelx --evaluate --planner ollama`).
 - Technique recall is 80% (two documented misses; see evaluation.md).
-- No browser-level end-to-end test of the dashboard; the smoke test checks the
-  rendered page for live data instead.
+- The browser tests run against the dashboard's built-in demo data, not the
+  live API. The live path is covered by the Compose smoke test (it checks the
+  rendered page for live alerts) and the backend's own tests, but no browser
+  test clicks through the dashboard against a running backend.
 - No load testing beyond four concurrent investigations.

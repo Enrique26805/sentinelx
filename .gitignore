@@ -9,3 +9,6 @@ wheels/
 # Virtual environments
 .venv
 data/
+
+# Local settings such as SENTINELX_API_KEY for docker compose (never commit)
+.env
