@@ -300,6 +300,20 @@ npm run dev
 
 Then open http://localhost:3000. See `frontend/README.md` for details.
 
+## Search the security knowledge base
+
+ATT&CK technique summaries, runbooks and past incidents in `knowledge/` (plus
+`docs/playbooks/`) are chunked, embedded and stored in Qdrant, which runs
+in-process by default. Every result cites its source.
+
+```shell
+uv run --locked python -m sentinelx.rag search "one password tried against many accounts"
+uv run --locked python -m sentinelx.rag evaluate --report docs/rag-evaluation.md
+```
+
+Set `SENTINELX_QDRANT_URL` to use a Qdrant server instead. The lesson is
+`docs/learning-notes/milestone-rag-knowledge-base.md`.
+
 ## MCP building blocks
 
 - **Tools** perform an operation, such as counting events or filtering by IP.
