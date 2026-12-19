@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+/*
+ * SentinelX design tokens. SOC analysts stare at queues for hours, often in
+ * dim rooms, so the dashboard is dark with low-contrast surfaces and keeps
+ * strong colour for severity only.
+ */
+@theme {
+  --color-canvas: #0b0f17;
+  --color-surface: #111723;
+  --color-surface-2: #161e2d;
+  --color-surface-3: #1d2738;
+  --color-line: #232e42;
+  --color-line-strong: #2f3d56;
+  --color-ink: #e6ebf3;
+  --color-ink-2: #a7b1c2;
+  --color-ink-3: #6f7b90;
+  --color-accent: #38bdf8;
+  --color-accent-strong: #0ea5e9;
+
+  --color-sev-critical: #f43f5e;
+  --color-sev-high: #fb923c;
+  --color-sev-medium: #facc15;
+  --color-sev-low: #38bdf8;
+  --color-sev-info: #94a3b8;
+
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    sans-serif;
+  --font-mono:
+    ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+::selection {
+  background: color-mix(in oklab, var(--color-accent) 35%, transparent);
+}
