@@ -23,7 +23,7 @@ flowchart LR
         agent --> client
     end
     client -- "JSON-RPC over stdio<br/>(one child process each)" --> servers
-    subgraph servers ["7 MCP servers, 41 tools"]
+    subgraph servers ["7 MCP servers, 42 tools"]
         siem["SIEM<br/>logins, detections"]
         ti["Threat intel<br/>(mock)"]
         net["Network<br/>flows, DNS, beaconing"]

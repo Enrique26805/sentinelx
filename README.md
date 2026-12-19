@@ -29,7 +29,7 @@ Open http://localhost:3000. To work on the Python side without Docker, see
 
 | Capability | How |
 | --- | --- |
-| Investigate across 7 MCP servers (41 tools) | SIEM, threat intel, network, endpoint, incident response, anomaly detection, knowledge |
+| Investigate across 7 MCP servers (42 tools) | SIEM, threat intel, network, endpoint, incident response, anomaly detection, knowledge |
 | Evidence-first verdicts without AI | Deterministic engine: bounded pivoting, scored findings, timeline, ATT&CK map |
 | Agentic investigation | LangGraph agent; the playbook or a local LLM (Ollama) picks tools, code validates every pick |
 | Human in the loop | Response actions are only *requested*; an admin approves or rejects them, and nothing executes |
@@ -197,6 +197,11 @@ uv run --locked mcp dev src/sentinelx/servers/siem_server.py
 
 The Inspector can show the server's tools, resource, and prompt. The SIEM server
 communicates with local clients over standard input/output (stdio).
+
+The threat-intel server can also run as a network service over Streamable HTTP,
+protected by OAuth 2.1 (client credentials), with progress notifications,
+cancellation and elicitation. See the
+[learning note](docs/learning-notes/milestone-5-mcp-http-oauth-and-long-calls.md).
 
 ## Run the SentinelX host
 

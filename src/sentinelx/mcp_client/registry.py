@@ -1,15 +1,21 @@
 """The MCP server registry: every server SentinelX can connect to.
 
-Each entry says how to start the server (its transport) and what it is for.
-Today every server runs locally over stdio: the host starts it as a child
-process and talks JSON-RPC over its standard input and output. Streamable HTTP
-is the alternative for servers running elsewhere; adding one means adding an
-entry with transport="http" and a URL.
+Each entry says how to reach the server (its transport) and what it is for.
+
+  stdio  the host starts the server as a child process and talks JSON-RPC over
+         its standard input and output. Nobody else can reach it, so it needs
+         no authentication.
+  http   Streamable HTTP: the server already runs somewhere as a web service
+         and the host connects to its URL. Anyone on the network could try, so
+         the host must present an OAuth access token (see sentinelx.mcp_auth).
+
+Every server runs over stdio by default. Setting SENTINELX_THREAT_INTEL_URL
+switches the threat-intel server to HTTP (configured_servers below).
 """
 
 import os
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from mcp.client.stdio import get_default_environment
 
@@ -28,6 +34,17 @@ class ServerSpec:
     url: str | None = None  # endpoint for http servers
     required: bool = False  # if True, failing to connect aborts startup
     env: dict[str, str] = field(default_factory=dict)
+    # http only: the OAuth authorization server to get tokens from, and the scope
+    # to ask for. The client id and secret come from the environment at connect
+    # time (oauth_credentials) so they never sit in a dataclass or a log line.
+    oauth_issuer: str | None = None
+    oauth_scope: str | None = None
+
+    def oauth_credentials(self) -> tuple[str, str] | None:
+        secret = os.environ.get("SENTINELX_OAUTH_CLIENT_SECRET")
+        if not secret:
+            return None
+        return os.environ.get("SENTINELX_OAUTH_CLIENT_ID", "sentinelx-host"), secret
 
     def stdio_command(self) -> tuple[str, list[str]]:
         """The command that starts this server as a child process.
@@ -92,3 +109,24 @@ DEFAULT_SERVERS: tuple[ServerSpec, ...] = (
         module="sentinelx.servers.knowledge_server",
     ),
 )
+
+
+def configured_servers(servers: tuple[ServerSpec, ...] = DEFAULT_SERVERS) -> tuple[ServerSpec, ...]:
+    """DEFAULT_SERVERS, with threat intel moved to HTTP when its URL is configured."""
+    url = os.environ.get("SENTINELX_THREAT_INTEL_URL")
+    if not url:
+        return servers
+    issuer = os.environ.get("SENTINELX_OAUTH_ISSUER", "http://127.0.0.1:9000")
+    return tuple(
+        replace(
+            spec,
+            transport="http",
+            module=None,
+            url=url,
+            oauth_issuer=issuer,
+            oauth_scope="intel:read",
+        )
+        if spec.name == "sentinelx-threat-intel"
+        else spec
+        for spec in servers
+    )
