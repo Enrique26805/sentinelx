@@ -243,9 +243,12 @@ uv run --locked python -m sentinelx.backend migrate
 uv run --locked python -m sentinelx.backend serve
 ```
 
-Interactive docs are at `http://127.0.0.1:8000/docs`. The API contract is
+Interactive docs are at `http://127.0.0.1:8000/docs`. Start an investigation
+with `POST /api/v1/investigations` (for example `{"target_ip": "203.0.113.45"}`)
+and follow it live at `GET /api/v1/investigations/{id}/events`. The API contract is
 committed at [docs/api/openapi.json](docs/api/openapi.json); see
 [docs/learning-notes/backend-1-api-and-database.md](docs/learning-notes/backend-1-api-and-database.md)
+and [backend-2](docs/learning-notes/backend-2-investigations-and-live-progress.md)
 for how the backend works.
 
 ## MCP building blocks

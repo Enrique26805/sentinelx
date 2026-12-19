@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from sentinelx.backend import schemas
-from sentinelx.backend.models import Alert, Incident, IncidentNote, severity_rank
+from sentinelx.backend.models import Alert, Incident, IncidentNote, Investigation, severity_rank
 
 
 class NotFoundError(LookupError):
@@ -315,5 +315,33 @@ def build_timeline(session: Session, incident_id: int) -> schemas.Timeline:
                 ref_id=note.id,
             )
         )
+    for investigation in session.scalars(
+        select(Investigation).where(Investigation.incident_id == incident.id)
+    ).all():
+        if investigation.finished_at is not None:
+            entries.append(
+                schemas.TimelineEntry(
+                    timestamp=investigation.finished_at,
+                    kind="investigation",
+                    title=f"Investigation {investigation.id} {investigation.status}",
+                    detail=(investigation.report or {}).get("summary") or investigation.error or "",
+                    source=f"{investigation.mode} runner",
+                    ref_type="investigation",
+                    ref_id=investigation.id,
+                )
+            )
+        for item in investigation.evidence:
+            entries.append(
+                schemas.TimelineEntry(
+                    # When it happened in the logs if known, otherwise when we found it.
+                    timestamp=item.observed_at or item.collected_at,
+                    kind="evidence",
+                    title=f"{item.confidence} evidence from {item.source_server}",
+                    detail=item.summary,
+                    source=f"{item.source_server}.{item.tool}",
+                    ref_type="evidence",
+                    ref_id=item.id,
+                )
+            )
     entries.sort(key=lambda entry: (entry.timestamp, entry.kind, entry.ref_id))
     return schemas.Timeline(incident_id=incident.id, entries=entries)
