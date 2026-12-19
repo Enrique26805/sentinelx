@@ -18,6 +18,13 @@ with status `queued`. Follow `GET /investigations/{id}/events`, a
 Server-Sent Events stream with `step`, `evidence`, `status` and a final `end`
 event (use the browser's `EventSource`), or poll `GET /investigations/{id}`.
 
+Authentication: send an API key in the `X-API-Key` header (the live stream
+also accepts `?api_key=`). Roles are `viewer` < `analyst` < `admin`. Without
+`SENTINELX_AUTH_REQUIRED`, requests without a key act as an analyst; approval
+decisions, `/api-keys` and `/audit` always need an admin key. `GET /me` says
+who you are. `401` means no or bad key, `403` a role too low, `429` too many
+investigations running.
+
 Regenerate after changing the API, and commit the result:
 
 ```shell

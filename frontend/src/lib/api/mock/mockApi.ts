@@ -21,7 +21,7 @@ export function createMockApi(store = new MockStore()): SentinelApi {
   return {
     kind: "mock",
     async health() {
-      return { status: "ok", database: "ok", version: "mock" };
+      return { status: "ok", database: "ok", version: "mock", auth_required: false };
     },
     async listAlerts(query = {}) {
       return buildAlertList(store.allAlerts(), query, MOCK_AS_OF);
@@ -47,6 +47,22 @@ export function createMockApi(store = new MockStore()): SentinelApi {
     },
     async addNote(incidentId, message) {
       return store.addNote(incidentId, message);
+    },
+    async listInvestigations(query = {}) {
+      const items = store
+        .investigationSummaries()
+        .filter(
+          (i) =>
+            (!query.status?.length || query.status.includes(i.status)) &&
+            (query.incidentId === undefined || i.incident_id === query.incidentId),
+        );
+      return { items, total: items.length, asOf: MOCK_AS_OF };
+    },
+    async getInvestigation(id) {
+      return store.investigation(id);
+    },
+    async startInvestigation(body) {
+      return store.startInvestigation(body);
     },
   };
 }

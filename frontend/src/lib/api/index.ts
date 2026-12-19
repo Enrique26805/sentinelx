@@ -25,4 +25,9 @@ export async function getApi(): Promise<SentinelApi> {
   return httpApi;
 }
 
+/** The backend's base URL, or null in mock mode. Used by the live-progress proxy. */
+export function backendUrl(): string | null {
+  return process.env.SENTINELX_API_URL?.trim().replace(/\/+$/, "") || null;
+}
+
 export type { SentinelApi } from "./client";

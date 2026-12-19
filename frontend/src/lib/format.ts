@@ -39,6 +39,13 @@ const LABELS: Record<string, string> = {
   contained: "Contained",
   resolved: "Resolved",
   open: "Open",
+  queued: "Queued",
+  running: "Running",
+  completed: "Completed",
+  failed: "Failed",
+  engine: "Engine",
+  agent: "AI agent",
+  tool_call: "Tool call",
   anomaly_model: "Anomaly model",
   threat_intel: "Threat intel",
   closed: "Closed",
@@ -50,4 +57,13 @@ export function labelFor(value: string): string {
   if (LABELS[value]) return LABELS[value];
   const spaced = value.replace(/_/g, " ");
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+/** "8.4 s" or "1 min 12 s" between two times; null if either is missing. */
+export function formatDuration(start: string | null, end: string | null): string | null {
+  if (!start || !end) return null;
+  const ms = Math.max(0, Date.parse(end) - Date.parse(start));
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
+  const minutes = Math.floor(ms / 60_000);
+  return `${minutes} min ${Math.round((ms % 60_000) / 1000)} s`;
 }

@@ -23,6 +23,13 @@ class Settings:
     siem_dir: Path
     # Comma-separated browser origins allowed to call the API (the dashboard).
     cors_origins: tuple[str, ...]
+    # When true, every request needs an API key. When false (local default),
+    # requests without a key act as an analyst; admin actions such as
+    # approval decisions always need an admin key.
+    auth_required: bool = False
+    # Investigations are expensive (they start five MCP servers), so cap how
+    # many can be queued or running at once.
+    max_active_investigations: int = 3
 
 
 def get_settings() -> Settings:
@@ -33,4 +40,6 @@ def get_settings() -> Settings:
         ),
         siem_dir=data_path("siem"),
         cors_origins=tuple(origin.strip() for origin in origins.split(",") if origin.strip()),
+        auth_required=os.environ.get("SENTINELX_AUTH_REQUIRED", "").lower() in ("1", "true", "yes"),
+        max_active_investigations=int(os.environ.get("SENTINELX_MAX_ACTIVE_INVESTIGATIONS", "3")),
     )

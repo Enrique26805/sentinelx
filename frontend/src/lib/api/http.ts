@@ -15,6 +15,8 @@ import type {
   Health,
   Incident,
   IncidentSummary,
+  Investigation,
+  InvestigationSummary,
   Note,
   Timeline,
 } from "./types";
@@ -71,13 +73,12 @@ export function createHttpApi(baseUrl: string, fetchImpl: Fetch = fetch): Sentin
     }
   }
 
-  /** Follow limit/offset pagination until every record is read. */
+  /** Follow limit/offset pagination until every record is read. `path` may end in "?" or "&". */
   async function readAll<T>(path: string): Promise<T[]> {
     const items: T[] = [];
+    const prefix = /[?&]$/.test(path) ? path : `${path}?`;
     for (let offset = 0; offset < MAX_RECORDS; offset += PAGE_SIZE) {
-      const page = await request<Page<T>>(
-        `${path}?limit=${PAGE_SIZE}&offset=${offset}`,
-      );
+      const page = await request<Page<T>>(`${prefix}limit=${PAGE_SIZE}&offset=${offset}`);
       items.push(...page.items);
       if (items.length >= page.total || page.items.length === 0) break;
     }
@@ -107,5 +108,14 @@ export function createHttpApi(baseUrl: string, fetchImpl: Fetch = fetch): Sentin
         method: "POST",
         body: JSON.stringify({ message }),
       }),
+    async listInvestigations(query = {}) {
+      const path = query.incidentId ? `/investigations?incident_id=${query.incidentId}&` : "/investigations?";
+      const all = await readAll<InvestigationSummary>(path);
+      const items = query.status?.length ? all.filter((i) => query.status!.includes(i.status)) : all;
+      return { items, total: items.length, asOf: new Date().toISOString() };
+    },
+    getInvestigation: (id) => getOrNull<Investigation>(`/investigations/${id}`),
+    startInvestigation: (body) =>
+      request<Investigation>("/investigations", { method: "POST", body: JSON.stringify(body) }),
   };
 }

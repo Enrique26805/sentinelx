@@ -4,12 +4,14 @@ from fastapi import APIRouter, Query, status
 
 from sentinelx.backend import schemas, services
 from sentinelx.backend.api.deps import SessionDep
+from sentinelx.backend.auth import Analyst, Viewer, audit
 
 router = APIRouter(prefix="/incidents", tags=["incidents"])
 
 
 @router.get("", response_model=schemas.IncidentPage)
 def list_incidents(
+    _: Viewer,
     session: SessionDep,
     status_filter: Annotated[schemas.IncidentStatus | None, Query(alias="status")] = None,
     severity: schemas.Severity | None = None,
@@ -24,13 +26,17 @@ def list_incidents(
 
 
 @router.post("", response_model=schemas.IncidentRead, status_code=status.HTTP_201_CREATED)
-def create_incident(session: SessionDep, body: schemas.IncidentCreate) -> schemas.IncidentRead:
+def create_incident(
+    principal: Analyst, session: SessionDep, body: schemas.IncidentCreate
+) -> schemas.IncidentRead:
     """Open an incident, optionally grouping existing alerts into it."""
-    return schemas.IncidentRead.model_validate(services.create_incident(session, body))
+    incident = services.create_incident(session, body)
+    audit(session, principal, "incident.create", f"incident {incident.id}", body.model_dump())
+    return schemas.IncidentRead.model_validate(incident)
 
 
 @router.get("/{incident_id}", response_model=schemas.IncidentRead)
-def get_incident(session: SessionDep, incident_id: int) -> schemas.IncidentRead:
+def get_incident(_: Viewer, session: SessionDep, incident_id: int) -> schemas.IncidentRead:
     return schemas.IncidentRead.model_validate(services.get_incident(session, incident_id))
 
 
@@ -44,21 +50,25 @@ def update_incident(
 
 @router.post("/{incident_id}/alerts", response_model=schemas.IncidentRead)
 def link_alerts(
-    session: SessionDep, incident_id: int, body: schemas.IncidentAlertLink
+    principal: Analyst, session: SessionDep, incident_id: int, body: schemas.IncidentAlertLink
 ) -> schemas.IncidentRead:
-    return schemas.IncidentRead.model_validate(
-        services.link_alerts(session, incident_id, body.alert_ids)
-    )
+    incident = services.link_alerts(session, incident_id, body.alert_ids)
+    audit(session, principal, "incident.link_alerts", f"incident {incident_id}", body.model_dump())
+    return schemas.IncidentRead.model_validate(incident)
 
 
 @router.post(
     "/{incident_id}/notes", response_model=schemas.NoteRead, status_code=status.HTTP_201_CREATED
 )
-def add_note(session: SessionDep, incident_id: int, body: schemas.NoteCreate) -> schemas.NoteRead:
-    return schemas.NoteRead.model_validate(services.add_note(session, incident_id, body.message))
+def add_note(
+    principal: Analyst, session: SessionDep, incident_id: int, body: schemas.NoteCreate
+) -> schemas.NoteRead:
+    note = services.add_note(session, incident_id, body.message, author=principal.name)
+    audit(session, principal, "incident.note", f"incident {incident_id}")
+    return schemas.NoteRead.model_validate(note)
 
 
 @router.get("/{incident_id}/timeline", response_model=schemas.Timeline)
-def get_timeline(session: SessionDep, incident_id: int) -> schemas.Timeline:
+def get_timeline(_: Viewer, session: SessionDep, incident_id: int) -> schemas.Timeline:
     """Everything that happened in the incident, oldest first."""
     return services.build_timeline(session, incident_id)

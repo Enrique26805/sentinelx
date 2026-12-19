@@ -283,6 +283,11 @@ uv run --locked python -m sentinelx.backend migrate
 uv run --locked python -m sentinelx.backend serve
 ```
 
+Admin actions (approval decisions, API keys, the audit log) need an API key;
+create one with `uv run --locked python -m sentinelx.backend create-key --name
+yourname --role admin` and send it as the `X-API-Key` header. Set
+`SENTINELX_AUTH_REQUIRED=true` to require a key for every request.
+
 Interactive docs are at `http://127.0.0.1:8000/docs`. Start an investigation
 with `POST /api/v1/investigations` (for example `{"target_ip": "203.0.113.45"}`)
 and follow it live at `GET /api/v1/investigations/{id}/events`. It runs the
@@ -291,7 +296,8 @@ deterministic investigation engine by default (`"mode": "engine"`); add
 committed at [docs/api/openapi.json](docs/api/openapi.json); see
 [docs/learning-notes/backend-1-api-and-database.md](docs/learning-notes/backend-1-api-and-database.md)
 [backend-2](docs/learning-notes/backend-2-investigations-and-live-progress.md)
-and [backend-3](docs/learning-notes/backend-3-investigation-engine-in-the-api.md)
+[backend-3](docs/learning-notes/backend-3-investigation-engine-in-the-api.md)
+and [backend-4](docs/learning-notes/backend-4-api-keys-roles-and-approvals.md)
 for how the backend works.
 
 ## Run the anomaly detection model

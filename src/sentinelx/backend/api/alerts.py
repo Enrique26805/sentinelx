@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Query, Request, status
 
 from sentinelx.backend import schemas, services
 from sentinelx.backend.api.deps import SessionDep
+from sentinelx.backend.auth import Analyst, Viewer, audit
 from sentinelx.config import GENERATE_HINT
 
 router = APIRouter(prefix="/alerts", tags=["alerts"])
@@ -11,6 +12,7 @@ router = APIRouter(prefix="/alerts", tags=["alerts"])
 
 @router.get("", response_model=schemas.AlertPage)
 def list_alerts(
+    _: Viewer,
     session: SessionDep,
     severity: schemas.Severity | None = None,
     status_filter: Annotated[schemas.AlertStatus | None, Query(alias="status")] = None,
@@ -38,17 +40,25 @@ def list_alerts(
 
 
 @router.post("", response_model=schemas.AlertRead, status_code=status.HTTP_201_CREATED)
-def create_alert(session: SessionDep, body: schemas.AlertCreate) -> schemas.AlertRead:
+def create_alert(
+    principal: Analyst, session: SessionDep, body: schemas.AlertCreate
+) -> schemas.AlertRead:
     """Store one alert sent by another component (for example the anomaly detector)."""
-    return schemas.AlertRead.model_validate(services.create_alert(session, body))
+    alert = services.create_alert(session, body)
+    audit(session, principal, "alert.create", f"alert {alert.id}", {"rule": alert.rule})
+    return schemas.AlertRead.model_validate(alert)
 
 
 @router.post("/import", response_model=schemas.AlertImportResult)
-def import_alerts(session: SessionDep, request: Request) -> schemas.AlertImportResult:
+def import_alerts(
+    principal: Analyst, session: SessionDep, request: Request
+) -> schemas.AlertImportResult:
     """Run the detection rules over the synthetic SIEM logs and store any new alerts."""
     siem_dir = request.app.state.settings.siem_dir
     try:
-        return services.import_detection_alerts(session, siem_dir)
+        result = services.import_detection_alerts(session, siem_dir)
+        audit(session, principal, "alert.import", "detections", {"created": result.created})
+        return result
     except FileNotFoundError as error:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -57,12 +67,14 @@ def import_alerts(session: SessionDep, request: Request) -> schemas.AlertImportR
 
 
 @router.get("/{alert_id}", response_model=schemas.AlertRead)
-def get_alert(session: SessionDep, alert_id: int) -> schemas.AlertRead:
+def get_alert(_: Viewer, session: SessionDep, alert_id: int) -> schemas.AlertRead:
     return schemas.AlertRead.model_validate(services.get_alert(session, alert_id))
 
 
 @router.patch("/{alert_id}", response_model=schemas.AlertRead)
 def update_alert(
-    session: SessionDep, alert_id: int, body: schemas.AlertUpdate
+    principal: Analyst, session: SessionDep, alert_id: int, body: schemas.AlertUpdate
 ) -> schemas.AlertRead:
-    return schemas.AlertRead.model_validate(services.update_alert(session, alert_id, body))
+    alert = services.update_alert(session, alert_id, body)
+    audit(session, principal, "alert.update", f"alert {alert_id}", body.model_dump())
+    return schemas.AlertRead.model_validate(alert)
