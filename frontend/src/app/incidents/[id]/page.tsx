@@ -15,7 +15,14 @@ import { StatusPill } from "@/components/ui/StatusPill";
 import { getApi } from "@/lib/api";
 import { parseId } from "@/lib/api/filters";
 import { involvedEntities, techniquesByTactic } from "@/lib/api/incident-insights";
-import { alertRef, incidentRef, type Incident } from "@/lib/api/types";
+import { VerdictBadge } from "@/components/investigations/VerdictBadge";
+import {
+  alertRef,
+  incidentRef,
+  investigationRef,
+  type Incident,
+  type InvestigationSummary,
+} from "@/lib/api/types";
 import { formatDateTime } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Incident" };
@@ -46,7 +53,11 @@ async function IncidentDetail({ params }: { params: Params }) {
   const id = parseId((await params).id);
   if (id === null) notFound();
   const api = await getApi();
-  const [incident, timeline] = await Promise.all([api.getIncident(id), api.getTimeline(id)]);
+  const [incident, timeline, investigations] = await Promise.all([
+    api.getIncident(id),
+    api.getTimeline(id),
+    api.listInvestigations({ incidentId: id }),
+  ]);
   if (!incident) notFound();
 
   return (
@@ -62,6 +73,7 @@ async function IncidentDetail({ params }: { params: Params }) {
           </Card>
         </div>
         <div className="space-y-5">
+          <Investigations incident={incident} investigations={investigations.items} />
           <AttackCoverage incident={incident} />
           <Entities incident={incident} />
           <LinkedAlerts incident={incident} />
@@ -95,6 +107,47 @@ function IncidentHeader({ incident }: { incident: Incident }) {
       </div>
       <IncidentControls incident={incident} />
     </section>
+  );
+}
+
+/** Investigations linked to this incident, and a button to start one pre-filled with its entities. */
+function Investigations({
+  incident,
+  investigations,
+}: {
+  incident: Incident;
+  investigations: InvestigationSummary[];
+}) {
+  const { users, ips } = involvedEntities(incident.alerts);
+  const params = new URLSearchParams({ incident: String(incident.id), request: `Investigate ${incident.title}` });
+  if (ips[0]) params.set("ip", ips[0]);
+  if (users[0]) params.set("user", users[0]);
+  return (
+    <Card
+      title="Investigations"
+      bodyClassName="p-0"
+      actions={
+        <Link href={`/investigations/new?${params}`} className="text-xs text-accent hover:underline">
+          Investigate
+        </Link>
+      }
+    >
+      {investigations.length === 0 ? (
+        <p className="p-4 text-sm text-ink-3">None yet.</p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {investigations.map((i) => (
+            <li key={i.id} className="flex items-center gap-2 px-4 py-2.5">
+              <Link href={`/investigations/${i.id}`} className="font-mono text-xs text-accent hover:underline">
+                {investigationRef(i.id)}
+              </Link>
+              <StatusPill status={i.status} />
+              {i.verdict ? <VerdictBadge verdict={i.verdict} /> : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }
 

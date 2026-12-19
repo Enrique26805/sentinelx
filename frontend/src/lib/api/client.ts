@@ -16,6 +16,10 @@ import type {
   IncidentListResponse,
   IncidentQuery,
   IncidentUpdate,
+  Investigation,
+  InvestigationCreate,
+  InvestigationListResponse,
+  InvestigationQuery,
   Note,
   Timeline,
 } from "./types";
@@ -32,4 +36,8 @@ export interface SentinelApi {
   getTimeline(id: number): Promise<Timeline | null>;
   updateIncident(id: number, update: IncidentUpdate): Promise<Incident>;
   addNote(incidentId: number, message: string): Promise<Note>;
+  listInvestigations(query?: InvestigationQuery): Promise<InvestigationListResponse>;
+  getInvestigation(id: number): Promise<Investigation | null>;
+  /** Queue an investigation. It runs in the background; follow it with the events stream. */
+  startInvestigation(body: InvestigationCreate): Promise<Investigation>;
 }

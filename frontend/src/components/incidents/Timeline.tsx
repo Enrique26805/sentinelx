@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { SEVERITY_DOT } from "@/components/ui/SeverityBadge";
-import { alertRef, type Severity, type TimelineEntry } from "@/lib/api/types";
+import { alertRef, investigationRef, type Severity, type TimelineEntry } from "@/lib/api/types";
 import { labelFor } from "@/lib/format";
 
 const dayFormat = new Intl.DateTimeFormat("en-GB", {
@@ -135,6 +135,14 @@ export function Timeline({ entries }: { entries: TimelineEntry[] }) {
                         className="font-mono text-xs text-accent hover:underline"
                       >
                         {alertRef(entry.ref_id)}
+                      </Link>
+                    ) : null}
+                    {entry.ref_type === "investigation" ? (
+                      <Link
+                        href={`/investigations/${entry.ref_id}`}
+                        className="font-mono text-xs text-accent hover:underline"
+                      >
+                        {investigationRef(entry.ref_id)}
                       </Link>
                     ) : null}
                   </div>

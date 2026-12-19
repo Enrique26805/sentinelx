@@ -13,12 +13,16 @@ import type {
   Incident,
   IncidentSummary,
   IncidentUpdate,
+  Investigation,
+  InvestigationCreate,
+  InvestigationSummary,
   Note,
   Timeline,
   TimelineEntry,
 } from "../types";
 import { MOCK_ALERTS } from "./alerts";
 import { MOCK_INCIDENTS, MOCK_NOTES } from "./incidents";
+import { MOCK_INVESTIGATIONS, pickTemplate, replayAt, toSummary, type Replay } from "./investigations";
 
 export class NotFoundError extends Error {}
 
@@ -27,8 +31,35 @@ export class MockStore {
   private incidents = structuredClone(MOCK_INCIDENTS);
   private notes: Note[] = structuredClone(MOCK_NOTES);
   private nextNoteId = Math.max(...MOCK_NOTES.map((n) => n.id)) + 1;
+  private investigations: Investigation[] = structuredClone(MOCK_INVESTIGATIONS);
+  private replays = new Map<number, { replay: Replay; body: InvestigationCreate }>();
+  private nextInvestigationId = Math.max(...MOCK_INVESTIGATIONS.map((i) => i.id)) + 1;
 
-  constructor(private now: () => string = () => new Date().toISOString()) {}
+  constructor(
+    private now: () => string = () => new Date().toISOString(),
+    private nowMs: () => number = () => Date.now(),
+  ) {}
+
+  /** Start a replay of a recorded investigation (see mock/investigations.ts). */
+  startInvestigation(body: InvestigationCreate): Investigation {
+    const id = this.nextInvestigationId++;
+    this.replays.set(id, { replay: { template: pickTemplate(body), startedAt: this.nowMs() }, body });
+    return this.investigation(id)!;
+  }
+
+  investigation(id: number): Investigation | null {
+    const running = this.replays.get(id);
+    if (running) return replayAt(running.replay, id, running.body, this.nowMs() - running.replay.startedAt);
+    const found = this.investigations.find((i) => i.id === id);
+    return found ? structuredClone(found) : null;
+  }
+
+  investigationSummaries(): InvestigationSummary[] {
+    const ids = [...this.investigations.map((i) => i.id), ...this.replays.keys()];
+    return ids
+      .map((id) => toSummary(this.investigation(id)!))
+      .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.id - a.id);
+  }
 
   allAlerts(): Alert[] {
     return structuredClone(this.alerts);
@@ -109,6 +140,56 @@ export class MockStore {
     return structuredClone(this.addNoteRow(id, "comment", message));
   }
 
+  /** Investigations add their result, their evidence and the attack steps they rebuilt. */
+  private investigationEntries(incidentId: number): TimelineEntry[] {
+    const linked = this.investigationSummaries()
+      .filter((s) => s.incident_id === incidentId)
+      .map((s) => this.investigation(s.id)!)
+      .sort((a, b) => a.id - b.id);
+    const entries: TimelineEntry[] = [];
+    const seenEvents = new Set<string>();
+    for (const inv of linked) {
+      if (inv.finished_at) {
+        entries.push({
+          timestamp: inv.finished_at,
+          kind: "investigation",
+          title: `Investigation ${inv.id} ${inv.status}`,
+          detail: inv.report?.summary ?? inv.error ?? "",
+          source: `${inv.mode} runner`,
+          ref_type: "investigation",
+          ref_id: inv.id,
+        });
+      }
+      for (const item of inv.evidence) {
+        entries.push({
+          timestamp: item.observed_at ?? item.collected_at,
+          kind: "evidence",
+          title: `${item.confidence} evidence from ${item.source_server}`,
+          detail: item.summary,
+          source: `${item.source_server}.${item.tool}`,
+          ref_type: "evidence",
+          ref_id: item.id,
+        });
+      }
+      if (inv.status !== "completed") continue;
+      for (const event of inv.report?.timeline ?? []) {
+        const key = `${event.timestamp}|${event.description}`;
+        if (seenEvents.has(key)) continue;
+        seenEvents.add(key);
+        entries.push({
+          timestamp: event.timestamp,
+          kind: "event",
+          title: event.technique ? `${event.description} (${event.technique})` : event.description,
+          detail: (event.record_ids ?? []).join(", ").slice(0, 500),
+          source: event.source,
+          ref_type: "investigation",
+          ref_id: inv.id,
+        });
+      }
+    }
+    return entries;
+  }
+
   /** Same merge rule as the backend's build_timeline. */
   timeline(id: number): Timeline | null {
     const incident = this.incident(id);
@@ -132,6 +213,7 @@ export class MockStore {
         ref_type: "note",
         ref_id: n.id,
       })),
+      ...this.investigationEntries(id),
     ];
     entries.sort(
       (a, b) =>

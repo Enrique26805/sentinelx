@@ -38,4 +38,24 @@ describe.skipIf(!url)("HTTP client against a live backend", () => {
   it("returns null for a missing incident", async () => {
     expect(await api.getIncident(987654321)).toBeNull();
   });
+
+  it("runs an engine investigation to completion", { timeout: 60_000 }, async () => {
+    const started = await api.startInvestigation({
+      mode: "engine",
+      request: "Integration test: 203.0.113.45",
+      target_ip: "203.0.113.45",
+      target_user: null,
+      incident_id: null,
+      open_case: false,
+    });
+    expect(started.status).toBe("queued");
+    let current = started;
+    for (let i = 0; i < 100 && !["completed", "failed"].includes(current.status); i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      current = (await api.getInvestigation(started.id))!;
+    }
+    expect(current.status).toBe("completed");
+    expect(current.report?.summary).toBeTruthy();
+    expect(current.steps.length).toBeGreaterThan(0);
+  });
 });

@@ -9,7 +9,7 @@ import { usePathname } from "next/navigation";
 export const NAV_ITEMS = [
   { href: "/alerts", label: "Alert queue", icon: Bell, ready: true },
   { href: "/incidents", label: "Incidents", icon: Briefcase, ready: true },
-  { href: "/investigations", label: "Investigations", icon: Bot, ready: false },
+  { href: "/investigations", label: "Investigations", icon: Bot, ready: true },
   { href: "/threats", label: "Anomalies & intel", icon: Radar, ready: false },
 ] as const;
 

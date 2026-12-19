@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import { labelFor } from "@/lib/format";
 
-/** Colours for alert statuses (new, triaged, closed) and incident statuses. */
+/** Colours for alert, incident and investigation statuses. */
 const STYLES: Record<string, string> = {
   new: "text-accent bg-accent/10",
   triaged: "text-violet-300 bg-violet-400/10",
@@ -10,6 +10,10 @@ const STYLES: Record<string, string> = {
   contained: "text-emerald-300 bg-emerald-400/10",
   resolved: "text-emerald-300 bg-emerald-400/10",
   closed: "text-ink-3 bg-surface-3",
+  queued: "text-ink-2 bg-surface-3",
+  running: "text-accent bg-accent/10",
+  completed: "text-emerald-300 bg-emerald-400/10",
+  failed: "text-sev-critical bg-sev-critical/10",
 };
 
 export function StatusPill({ status }: { status: string }) {
