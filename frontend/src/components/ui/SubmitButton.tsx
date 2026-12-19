@@ -23,7 +23,7 @@ export function SubmitButton({
       className={clsx(
         "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors disabled:opacity-60",
         variant === "primary"
-          ? "bg-accent-strong text-white hover:bg-accent"
+          ? "bg-accent-strong text-white hover:bg-accent-stronger"
           : "border border-line-strong text-ink-2 hover:bg-surface-2 hover:text-ink",
         className,
       )}

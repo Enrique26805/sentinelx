@@ -2,3 +2,5 @@ node_modules
 .next
 coverage
 *.log
+playwright-report
+test-results

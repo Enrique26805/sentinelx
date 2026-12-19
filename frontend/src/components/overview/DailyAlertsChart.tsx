@@ -14,20 +14,26 @@ export function DailyAlertsChart({ days }: { days: DayCount[] }) {
   const busiest = days.reduce((a, b) => (b.total > a.total ? b : a));
   return (
     <figure>
-      <div className="flex h-44 items-end gap-3 border-b border-line pb-px" aria-hidden>
+      <div className="flex h-44 items-end gap-3 border-b border-line pb-px">
         {days.map((d) => {
           const pct = (d.total / max) * 100;
           return (
-            <div key={d.day} className="group relative flex h-full flex-1 flex-col justify-end" tabIndex={0}>
+            <div
+              key={d.day}
+              className="group relative flex h-full flex-1 flex-col justify-end focus:outline-none"
+              tabIndex={0}
+              role="img"
+              aria-label={`${dayLabel.format(new Date(`${d.day}T00:00:00Z`))}: ${d.total} alerts`}
+            >
               {d === busiest && d.total > 0 ? (
-                <span className="mb-1 text-center text-xs text-ink-2 tabular-nums">{d.total}</span>
+                <span aria-hidden className="mb-1 text-center text-xs text-ink-2 tabular-nums">{d.total}</span>
               ) : null}
               <div
                 className="min-h-px rounded-t bg-accent/70 transition-colors group-hover:bg-accent group-focus:bg-accent"
                 style={{ height: `${pct}%` }}
               />
-              {/* Tooltip */}
-              <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 hidden w-36 -translate-x-1/2 rounded-md border border-line-strong bg-surface-2 p-2 text-xs shadow-lg group-hover:block group-focus:block">
+              {/* Tooltip, shown on hover or keyboard focus; the aria-label above says the same. */}
+              <div aria-hidden className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 hidden w-36 -translate-x-1/2 rounded-md border border-line-strong bg-surface-2 p-2 text-xs shadow-lg group-hover:block group-focus:block">
                 <div className="font-medium text-ink">
                   {dayLabel.format(new Date(`${d.day}T00:00:00Z`))}: {d.total} alerts
                 </div>

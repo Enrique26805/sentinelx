@@ -1,7 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Build a self-contained server in .next/standalone with only the files it
+  // needs, so the Docker image doesn't carry the whole node_modules folder.
+  output: "standalone",
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

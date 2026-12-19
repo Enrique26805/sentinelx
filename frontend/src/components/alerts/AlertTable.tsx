@@ -71,7 +71,6 @@ export function AlertTable({
                 className={clsx(
                   "align-top transition-colors",
                   selected ? "bg-accent/5" : "hover:bg-surface-2",
-                  alert.status === "closed" && "opacity-60",
                 )}
               >
                 <td className="px-4 py-3">
@@ -82,7 +81,10 @@ export function AlertTable({
                     href={href}
                     scroll={false}
                     aria-current={selected ? "true" : undefined}
-                    className="font-medium text-ink hover:text-accent"
+                    className={clsx(
+                      "font-medium hover:text-accent",
+                      alert.status === "closed" ? "text-ink-2" : "text-ink",
+                    )}
                   >
                     {alert.summary}
                   </Link>
