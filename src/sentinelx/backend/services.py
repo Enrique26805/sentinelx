@@ -233,6 +233,7 @@ def list_incidents(
             title=incident.title,
             severity=incident.severity,
             status=incident.status,
+            case_ref=incident.case_ref,
             created_at=incident.created_at,
             updated_at=incident.updated_at,
             alert_count=count,
@@ -285,6 +286,51 @@ def add_note(session: Session, incident_id: int, message: str) -> IncidentNote:
     session.add(note)
     session.commit()
     return note
+
+
+def _attack_events(session: Session, incident_id: int) -> list[schemas.TimelineEntry]:
+    """What happened on the systems, as reconstructed by the investigation engine.
+
+    The same log event can appear in several investigations; keep it once.
+    """
+    seen: set[tuple[str, str]] = set()
+    entries: list[schemas.TimelineEntry] = []
+    for investigation in session.scalars(
+        select(Investigation)
+        .where(Investigation.incident_id == incident_id, Investigation.status == "completed")
+        .order_by(Investigation.id)
+    ).all():
+        for event in (investigation.report or {}).get("timeline") or []:
+            key = (event.get("timestamp", ""), event.get("description", ""))
+            timestamp = _parse_optional(event.get("timestamp"))
+            if key in seen or timestamp is None:
+                continue
+            seen.add(key)
+            title = event.get("description", "")
+            if event.get("technique"):
+                title = f"{title} ({event['technique']})"
+            entries.append(
+                schemas.TimelineEntry(
+                    timestamp=timestamp,
+                    kind="event",
+                    title=title,
+                    detail=", ".join(event.get("record_ids") or [])[:500],
+                    source=event.get("source", "engine"),
+                    ref_type="investigation",
+                    ref_id=investigation.id,
+                )
+            )
+    return entries
+
+
+def _parse_optional(value: Any) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = _parse_timestamp(value)
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else None
 
 
 def build_timeline(session: Session, incident_id: int) -> schemas.Timeline:
@@ -343,5 +389,6 @@ def build_timeline(session: Session, incident_id: int) -> schemas.Timeline:
                     ref_id=item.id,
                 )
             )
+    entries.extend(_attack_events(session, incident.id))
     entries.sort(key=lambda entry: (entry.timestamp, entry.kind, entry.ref_id))
     return schemas.Timeline(incident_id=incident.id, entries=entries)

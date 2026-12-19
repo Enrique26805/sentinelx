@@ -24,7 +24,7 @@ from sentinelx.backend.db import Base, JSONType, UTCDateTime, utcnow
 SEVERITIES = ("low", "medium", "high", "critical")
 ALERT_STATUSES = ("new", "triaged", "closed")
 INCIDENT_STATUSES = ("open", "investigating", "contained", "resolved", "closed")
-INVESTIGATION_MODES = ("playbook", "agent")
+INVESTIGATION_MODES = ("engine", "agent")
 INVESTIGATION_STATUSES = ("queued", "running", "completed", "failed")
 # observed: read straight from a record; derived: computed from records;
 # external: from threat intelligence; hypothesis: an interpretation.
@@ -45,6 +45,10 @@ class Incident(Base):
     status: Mapped[str] = mapped_column(String(16), default="open", index=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow)
+    # The ID of the matching case file in the Incident Response MCP server's
+    # store (for example "INC-0001"). We keep a reference, not a copy, so the
+    # two stores cannot drift apart.
+    case_ref: Mapped[str | None] = mapped_column(String(32), unique=True)
 
     alerts: Mapped[list["Alert"]] = relationship(back_populates="incident", order_by="Alert.id")
     notes: Mapped[list["IncidentNote"]] = relationship(
@@ -112,6 +116,14 @@ class Investigation(Base):
     request: Mapped[str] = mapped_column(Text, default="")
     target_ip: Mapped[str | None] = mapped_column(String(45), index=True)
     target_user: Mapped[str | None] = mapped_column(String(100), index=True)
+    # Ask the engine to file a case in the incident response store if it
+    # concludes the activity is suspicious or malicious.
+    open_case: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Copied out of the report so lists can show and filter them cheaply.
+    verdict: Mapped[str | None] = mapped_column(String(16), index=True)
+    severity: Mapped[str | None] = mapped_column(String(16))
+    score: Mapped[int | None] = mapped_column(Integer)
+    case_ref: Mapped[str | None] = mapped_column(String(32))
     # Facts, hypotheses and recommended actions, kept apart on purpose.
     report: Mapped[dict[str, Any] | None] = mapped_column(JSONType)
     error: Mapped[str | None] = mapped_column(Text)

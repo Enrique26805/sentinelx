@@ -9,6 +9,10 @@ generated from the FastAPI code. The dashboard builds against it.
 - Errors return `{"detail": ...}`: `404` not found, `409` conflict with a
   rule (duplicate alert, alert already in another incident), `422` invalid input.
 
+Investigations default to `"mode": "engine"` (deterministic, no AI model);
+their report carries `verdict`, `severity`, `score`, `severity_rationale`,
+`findings`, `techniques`, `timeline` and `proposed_actions`. Incidents may
+carry `case_ref`, the ID of a case in the Incident Response server's store.
 Investigations run in the background: `POST /investigations` returns `202`
 with status `queued`. Follow `GET /investigations/{id}/events`, a
 Server-Sent Events stream with `step`, `evidence`, `status` and a final `end`
