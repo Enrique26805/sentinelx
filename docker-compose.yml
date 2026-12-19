@@ -1,0 +1,25 @@
+# Local services for SentinelX. Everything runs on your own machine.
+#
+#   docker compose up -d postgres     # start PostgreSQL in the background
+#   docker compose down               # stop it (data stays in the volume)
+#
+# The password below is for a local, synthetic-data lab only.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: sentinelx
+      POSTGRES_PASSWORD: sentinelx
+      POSTGRES_DB: sentinelx
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sentinelx -d sentinelx"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:
