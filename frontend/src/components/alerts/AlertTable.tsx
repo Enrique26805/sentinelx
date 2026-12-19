@@ -1,0 +1,124 @@
+import clsx from "clsx";
+import Link from "next/link";
+import { MitreTag } from "@/components/ui/MitreTag";
+import { SeverityBadge } from "@/components/ui/SeverityBadge";
+import { StatusPill } from "@/components/ui/StatusPill";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { alertQueryToSearch } from "@/lib/api/query-string";
+import type { Alert, AlertQuery } from "@/lib/api/types";
+import { formatAge, formatDateTime, labelFor } from "@/lib/format";
+
+function EntityList({ alert }: { alert: Alert }) {
+  const { users, ips, hosts } = alert.entities;
+  const parts = [...users.slice(0, 2), ...ips.slice(0, 1), ...hosts.slice(0, 1)];
+  const more = users.length + ips.length + hosts.length - parts.length;
+  return (
+    <div className="flex flex-wrap gap-1">
+      {parts.map((p) => (
+        <span key={p} className="rounded bg-surface-3 px-1.5 py-0.5 font-mono text-[11px] text-ink-2">
+          {p}
+        </span>
+      ))}
+      {more > 0 ? <span className="px-1 text-[11px] text-ink-3">+{more}</span> : null}
+    </div>
+  );
+}
+
+export function AlertTable({
+  alerts,
+  asOf,
+  query,
+  selectedId,
+}: {
+  alerts: Alert[];
+  asOf: string;
+  query: AlertQuery;
+  selectedId?: string;
+}) {
+  if (alerts.length === 0) {
+    return (
+      <EmptyState title="No alerts match these filters">
+        Try removing a filter or searching for a different user, IP or host.
+      </EmptyState>
+    );
+  }
+
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[960px] text-left text-sm">
+        <thead className="border-b border-line text-[11px] uppercase tracking-wide text-ink-3">
+          <tr>
+            <th scope="col" className="px-4 py-2.5 font-medium">Severity</th>
+            <th scope="col" className="px-4 py-2.5 font-medium">Alert</th>
+            <th scope="col" className="px-4 py-2.5 font-medium">Entities</th>
+            <th scope="col" className="px-4 py-2.5 font-medium">ATT&amp;CK</th>
+            <th scope="col" className="px-4 py-2.5 font-medium">Source</th>
+            <th scope="col" className="px-4 py-2.5 font-medium">Status</th>
+            <th scope="col" className="px-4 py-2.5 font-medium">Owner</th>
+            <th scope="col" className="px-4 py-2.5 text-right font-medium">Age</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {alerts.map((alert) => {
+            const selected = alert.id === selectedId;
+            const href = `/alerts${alertQueryToSearch(query, { alert: selected ? undefined : alert.id })}`;
+            return (
+              <tr
+                key={alert.id}
+                className={clsx(
+                  "align-top transition-colors",
+                  selected ? "bg-accent/5" : "hover:bg-surface-2",
+                  alert.status === "closed" && "opacity-60",
+                )}
+              >
+                <td className="px-4 py-3">
+                  <SeverityBadge severity={alert.severity} />
+                </td>
+                <td className="max-w-md px-4 py-3">
+                  <Link
+                    href={href}
+                    scroll={false}
+                    aria-current={selected ? "true" : undefined}
+                    className="font-medium text-ink hover:text-accent"
+                  >
+                    {alert.title}
+                  </Link>
+                  <div className="mt-0.5 flex items-center gap-2 text-xs text-ink-3">
+                    <span className="font-mono">{alert.id}</span>
+                    <span aria-hidden>·</span>
+                    <span className="font-mono">{alert.rule}</span>
+                  </div>
+                </td>
+                <td className="px-4 py-3">
+                  <EntityList alert={alert} />
+                </td>
+                <td className="px-4 py-3">
+                  <div className="flex flex-wrap gap-1">
+                    {alert.mitre.length ? (
+                      alert.mitre.map((t) => <MitreTag key={t.id} technique={t} />)
+                    ) : (
+                      <span className="text-xs text-ink-3">—</span>
+                    )}
+                  </div>
+                </td>
+                <td className="px-4 py-3 text-xs whitespace-nowrap text-ink-2">{labelFor(alert.source)}</td>
+                <td className="px-4 py-3">
+                  <StatusPill status={alert.status} />
+                </td>
+                <td className="px-4 py-3 text-xs text-ink-2">
+                  {alert.assignee ?? <span className="text-ink-3">Unassigned</span>}
+                </td>
+                <td
+                  className="px-4 py-3 text-right text-xs whitespace-nowrap text-ink-3 tabular-nums"
+                  title={formatDateTime(alert.createdAt)}
+                >
+                  {formatAge(alert.createdAt, asOf)}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}

@@ -292,6 +292,18 @@ The model is saved to `data/models/anomaly_iforest.joblib`. Results and a
 comparison with the rule-based detections are in `docs/ml-evaluation.md`; the
 lesson is `docs/learning-notes/milestone-ml-anomaly-detection.md`.
 
+## Run the analyst dashboard
+
+The Next.js dashboard lives in `frontend/` and needs Node.js 22 or newer:
+
+```shell
+cd frontend
+npm ci
+npm run dev
+```
+
+Then open http://localhost:3000. See `frontend/README.md` for details.
+
 ## MCP building blocks
 
 - **Tools** perform an operation, such as counting events or filtering by IP.
