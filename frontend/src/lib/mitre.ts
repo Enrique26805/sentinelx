@@ -1,4 +1,9 @@
-import type { MitreTechnique } from "../types";
+/** An ATT&CK technique with its tactic (the attacker goal it serves). */
+export interface MitreTechnique {
+  id: string;
+  name: string;
+  tactic: string;
+}
 
 /** The ATT&CK techniques used by the synthetic lab's scenarios. */
 export const MITRE_TECHNIQUES: Record<string, MitreTechnique> = {
@@ -25,3 +30,31 @@ export function technique(id: string): MitreTechnique {
   if (!found) throw new Error(`Unknown ATT&CK technique in mock data: ${id}`);
   return found;
 }
+
+/**
+ * The tactic for a technique id, if we know it. The API sends only id and
+ * name; the dashboard adds the tactic so analysts can see where in an attack
+ * each step sits. Sub-techniques fall back to their parent (T1110.004 -> T1110).
+ */
+export function tacticFor(id: string): string | undefined {
+  return (
+    MITRE_TECHNIQUES[id.replace(".", "_")]?.tactic ??
+    MITRE_TECHNIQUES[id.split(".")[0]]?.tactic
+  );
+}
+
+/** ATT&CK tactics in the order an attack usually unfolds. */
+export const TACTIC_ORDER = [
+  "Initial Access",
+  "Execution",
+  "Persistence",
+  "Privilege Escalation",
+  "Defense Evasion",
+  "Credential Access",
+  "Discovery",
+  "Lateral Movement",
+  "Collection",
+  "Command and Control",
+  "Exfiltration",
+  "Impact",
+];

@@ -33,11 +33,14 @@ export function formatPercent(fraction: number): string {
 }
 
 const LABELS: Record<string, string> = {
-  detection_rule: "Detection rule",
+  detections: "Detection rule",
+  triaged: "Triaged",
+  investigating: "Investigating",
+  contained: "Contained",
+  resolved: "Resolved",
+  open: "Open",
   anomaly_model: "Anomaly model",
   threat_intel: "Threat intel",
-  triaging: "Triaging",
-  escalated: "Escalated",
   closed: "Closed",
   new: "New",
 };

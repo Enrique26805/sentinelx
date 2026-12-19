@@ -19,7 +19,7 @@ export function SeveritySummary({
         const href = `/alerts${alertQueryToSearch({
           ...query,
           severity: active ? [] : [severity],
-          status: active ? query.status : ["new", "triaging", "escalated"],
+          status: active ? query.status : ["new", "triaged"],
         })}`;
         return (
           <Link

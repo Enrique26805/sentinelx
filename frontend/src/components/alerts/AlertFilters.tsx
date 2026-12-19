@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { alertQueryToSearch } from "@/lib/api/query-string";
 import {
-  ALERT_SOURCES,
   ALERT_STATUSES,
   SEVERITIES,
   type AlertQuery,
@@ -52,7 +51,7 @@ function Chip({
  * filters the data, and an analyst can bookmark or share a filtered view.
  * This component only rewrites the URL.
  */
-export function AlertFilters({ query }: { query: AlertQuery }) {
+export function AlertFilters({ query, sources }: { query: AlertQuery; sources: string[] }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [search, setSearch] = useState(query.search ?? "");
@@ -142,7 +141,7 @@ export function AlertFilters({ query }: { query: AlertQuery }) {
         </fieldset>
         <fieldset className="flex flex-wrap items-center gap-1.5">
           <legend className="sr-only">Source</legend>
-          {ALERT_SOURCES.map((s) => (
+          {sources.map((s) => (
             <Chip
               key={s}
               active={Boolean(query.source?.includes(s))}

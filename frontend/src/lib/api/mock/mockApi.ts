@@ -1,25 +1,55 @@
 import type { SentinelApi } from "../client";
-import { countBySeverity, countByStatus, filterAlerts, sortAlerts } from "../filters";
-import type { AlertQuery } from "../types";
-import { MOCK_ALERTS, MOCK_AS_OF } from "./alerts";
+import { buildAlertList } from "../filters";
+import type { IncidentQuery } from "../types";
+import { MOCK_AS_OF } from "./alerts";
+import { MockStore } from "./store";
 
-/** Copy data on the way out, so a screen can never change the mock "database". */
-const clone = <T>(value: T): T => structuredClone(value);
+/** Filter incidents the way the list page needs (the API does one value at a time). */
+export function filterIncidents<T extends { status: string; severity: string }>(
+  items: T[],
+  query: IncidentQuery,
+): T[] {
+  return items.filter(
+    (i) =>
+      (!query.status?.length || (query.status as string[]).includes(i.status)) &&
+      (!query.severity?.length || (query.severity as string[]).includes(i.severity)),
+  );
+}
 
-export const mockApi: SentinelApi = {
-  async listAlerts(query: AlertQuery = {}) {
-    const items = sortAlerts(filterAlerts(MOCK_ALERTS, query), query.sort);
-    return clone({
-      items,
-      total: items.length,
-      openBySeverity: countBySeverity(MOCK_ALERTS.filter((a) => a.status !== "closed")),
-      countsByStatus: countByStatus(MOCK_ALERTS),
-      asOf: MOCK_AS_OF,
-    });
-  },
+/** Make a mock API around its own store (tests make a fresh one each time). */
+export function createMockApi(store = new MockStore()): SentinelApi {
+  return {
+    kind: "mock",
+    async health() {
+      return { status: "ok", database: "ok", version: "mock" };
+    },
+    async listAlerts(query = {}) {
+      return buildAlertList(store.allAlerts(), query, MOCK_AS_OF);
+    },
+    async getAlert(id) {
+      return store.alert(id);
+    },
+    async updateAlertStatus(id, status) {
+      return store.setAlertStatus(id, status);
+    },
+    async listIncidents(query = {}) {
+      const items = filterIncidents(store.incidentSummaries(), query);
+      return { items, total: items.length, asOf: MOCK_AS_OF };
+    },
+    async getIncident(id) {
+      return store.incident(id);
+    },
+    async getTimeline(id) {
+      return store.timeline(id);
+    },
+    async updateIncident(id, update) {
+      return store.updateIncident(id, update);
+    },
+    async addNote(incidentId, message) {
+      return store.addNote(incidentId, message);
+    },
+  };
+}
 
-  async getAlert(id: string) {
-    const alert = MOCK_ALERTS.find((a) => a.id === id);
-    return alert ? clone(alert) : null;
-  },
-};
+/** One shared mock for the running dev server, so changes survive page loads. */
+export const mockApi = createMockApi();

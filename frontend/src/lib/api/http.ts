@@ -1,0 +1,111 @@
+/**
+ * The real API client: talks to the FastAPI backend over HTTP.
+ *
+ * It runs only on the dashboard's server (Server Components and Server
+ * Actions), never in the browser. So the backend address stays private, the
+ * browser needs no CORS permission, and the backend can sit on an internal
+ * Docker network.
+ */
+
+import type { SentinelApi } from "./client";
+import { buildAlertList } from "./filters";
+import { filterIncidents } from "./mock/mockApi";
+import type {
+  Alert,
+  Health,
+  Incident,
+  IncidentSummary,
+  Note,
+  Timeline,
+} from "./types";
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+/** The backend's largest page size (`limit` is capped at 200). */
+const PAGE_SIZE = 200;
+/** Safety stop: never page through more than this many records. */
+const MAX_RECORDS = 5000;
+
+type Fetch = typeof fetch;
+/** The shape of AlertPage and IncidentPage in the contract. */
+type Page<T> = { items: T[]; total: number; limit: number; offset: number };
+
+export function createHttpApi(baseUrl: string, fetchImpl: Fetch = fetch): SentinelApi {
+  const root = baseUrl.replace(/\/+$/, "");
+
+  async function request<T>(path: string, init?: RequestInit): Promise<T> {
+    const res = await fetchImpl(`${root}/api/v1${path}`, {
+      ...init,
+      headers: { Accept: "application/json", ...(init?.body ? { "Content-Type": "application/json" } : {}) },
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) {
+      // Show the backend's own message when it sends one ({"detail": "..."}).
+      let detail = res.statusText;
+      try {
+        const body = (await res.json()) as { detail?: unknown };
+        if (typeof body.detail === "string") detail = body.detail;
+      } catch {
+        /* the body was not JSON */
+      }
+      throw new ApiError(`${init?.method ?? "GET"} ${path} failed: ${detail}`, res.status);
+    }
+    return (await res.json()) as T;
+  }
+
+  /** GET that turns 404 into null, for "show this one record" pages. */
+  async function getOrNull<T>(path: string): Promise<T | null> {
+    try {
+      return await request<T>(path);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return null;
+      throw error;
+    }
+  }
+
+  /** Follow limit/offset pagination until every record is read. */
+  async function readAll<T>(path: string): Promise<T[]> {
+    const items: T[] = [];
+    for (let offset = 0; offset < MAX_RECORDS; offset += PAGE_SIZE) {
+      const page = await request<Page<T>>(
+        `${path}?limit=${PAGE_SIZE}&offset=${offset}`,
+      );
+      items.push(...page.items);
+      if (items.length >= page.total || page.items.length === 0) break;
+    }
+    return items;
+  }
+
+  return {
+    kind: "http",
+    health: () => request<Health>("/health"),
+    async listAlerts(query = {}) {
+      const all = await readAll<Alert>("/alerts");
+      return buildAlertList(all, query, new Date().toISOString());
+    },
+    getAlert: (id) => getOrNull<Alert>(`/alerts/${id}`),
+    updateAlertStatus: (id, status) =>
+      request<Alert>(`/alerts/${id}`, { method: "PATCH", body: JSON.stringify({ status }) }),
+    async listIncidents(query = {}) {
+      const items = filterIncidents(await readAll<IncidentSummary>("/incidents"), query);
+      return { items, total: items.length, asOf: new Date().toISOString() };
+    },
+    getIncident: (id) => getOrNull<Incident>(`/incidents/${id}`),
+    getTimeline: (id) => getOrNull<Timeline>(`/incidents/${id}/timeline`),
+    updateIncident: (id, update) =>
+      request<Incident>(`/incidents/${id}`, { method: "PATCH", body: JSON.stringify(update) }),
+    addNote: (incidentId, message) =>
+      request<Note>(`/incidents/${incidentId}/notes`, {
+        method: "POST",
+        body: JSON.stringify({ message }),
+      }),
+  };
+}

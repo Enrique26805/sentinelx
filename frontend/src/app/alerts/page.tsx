@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Card } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { getApi } from "@/lib/api";
-import { parseAlertQuery } from "@/lib/api/filters";
+import { parseAlertQuery, parseId } from "@/lib/api/filters";
 import { formatDateTime } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Alert queue" };
@@ -36,7 +36,7 @@ export default function AlertsPage({ searchParams }: { searchParams: SearchParam
 async function AlertQueue({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
   const query = parseAlertQuery(params);
-  const selectedId = typeof params.alert === "string" ? params.alert : undefined;
+  const selectedId = parseId(params.alert);
 
   const api = await getApi();
   const [list, selected] = await Promise.all([
@@ -47,7 +47,7 @@ async function AlertQueue({ searchParams }: { searchParams: SearchParams }) {
   return (
     <>
       <SeveritySummary counts={list.openBySeverity} query={query} />
-      <AlertFilters query={query} />
+      <AlertFilters query={query} sources={list.sources} />
       <div className={selected ? "grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]" : ""}>
         <Card
           bodyClassName="p-0"

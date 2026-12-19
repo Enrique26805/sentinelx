@@ -1,5 +1,7 @@
 import { ShieldHalf } from "lucide-react";
-import { NavLinks } from "./NavLinks";
+import { Suspense } from "react";
+import { DataSourceBadge } from "./DataSourceBadge";
+import { NavLinks, NavList } from "./NavLinks";
 
 export function Sidebar() {
   return (
@@ -13,10 +15,17 @@ export function Sidebar() {
           <div className="text-[11px] text-ink-3">Agentic SOC</div>
         </div>
       </div>
-      <NavLinks />
-      <div className="border-t border-line px-5 py-4 text-[11px] leading-relaxed text-ink-3">
-        <div className="font-medium text-ink-2">Arclight Logistics</div>
-        Synthetic lab data only
+      <Suspense fallback={<NavList pathname={null} />}>
+        <NavLinks />
+      </Suspense>
+      <div className="space-y-3 border-t border-line px-5 py-4 text-[11px] leading-relaxed text-ink-3">
+        <Suspense fallback={<div className="h-8" />}>
+          <DataSourceBadge />
+        </Suspense>
+        <div>
+          <div className="font-medium text-ink-2">Arclight Logistics</div>
+          Fictional company, synthetic lab
+        </div>
       </div>
     </aside>
   );
