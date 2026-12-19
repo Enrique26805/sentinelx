@@ -75,7 +75,7 @@ The first command should report 86 events: 31 successful and 55 failed.
 
 Run the same checks that CI runs on every push and pull request:
 
-```powershell
+```shell
 uv run --locked ruff check .
 uv run --locked ruff format --check .
 uv run --locked pytest
