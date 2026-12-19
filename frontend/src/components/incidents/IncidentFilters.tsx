@@ -31,7 +31,7 @@ export function IncidentFilters({ query }: { query: IncidentQuery }) {
             <Link
               key={s}
               href={`/incidents${incidentQueryToSearch({ ...query, status: toggle(query.status, s) })}`}
-              aria-pressed={active}
+              aria-current={active ? "true" : undefined}
               className={chip(active)}
               scroll={false}
             >
@@ -47,7 +47,7 @@ export function IncidentFilters({ query }: { query: IncidentQuery }) {
             <Link
               key={s}
               href={`/incidents${incidentQueryToSearch({ ...query, severity: toggle(query.severity, s) })}`}
-              aria-pressed={active}
+              aria-current={active ? "true" : undefined}
               className={chip(active)}
               scroll={false}
             >

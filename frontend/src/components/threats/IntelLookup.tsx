@@ -45,7 +45,7 @@ export function IntelLookupForm({ type, value }: { type: IndicatorType; value: s
       </label>
       <button
         type="submit"
-        className="h-9 rounded-md bg-accent-strong px-4 text-sm font-medium text-white hover:bg-accent"
+        className="h-9 rounded-md bg-accent-strong px-4 text-sm font-medium text-white hover:bg-accent-stronger"
       >
         Look up
       </button>

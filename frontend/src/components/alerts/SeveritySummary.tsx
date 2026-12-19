@@ -26,7 +26,7 @@ export function SeveritySummary({
             key={severity}
             href={href}
             scroll={false}
-            aria-pressed={active}
+            aria-current={active ? "true" : undefined}
             className={clsx(
               "group rounded-lg border bg-surface px-4 py-3 transition-colors",
               active ? "border-accent/60" : "border-line hover:border-line-strong",

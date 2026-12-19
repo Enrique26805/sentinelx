@@ -12,7 +12,7 @@ export function KnowledgeSearchForm({ query }: { query: string }) {
           className="block h-9 w-full rounded-md border border-line bg-surface-2 px-3 text-sm text-ink placeholder:text-ink-3 focus:border-accent/60 focus:outline-none"
         />
       </label>
-      <button type="submit" className="h-9 rounded-md bg-accent-strong px-4 text-sm font-medium text-white hover:bg-accent">
+      <button type="submit" className="h-9 rounded-md bg-accent-strong px-4 text-sm font-medium text-white hover:bg-accent-stronger">
         Search
       </button>
     </form>

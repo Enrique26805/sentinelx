@@ -15,7 +15,7 @@ function DecisionButtons() {
         name="decision"
         value="approved"
         disabled={pending}
-        className="inline-flex h-8 items-center gap-1.5 rounded-md bg-emerald-600 px-3 text-xs font-medium text-white hover:bg-emerald-500 disabled:opacity-60"
+        className="inline-flex h-8 items-center gap-1.5 rounded-md bg-emerald-700 px-3 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-60"
       >
         <Check className="size-3.5" /> Approve
       </button>

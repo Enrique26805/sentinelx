@@ -31,7 +31,7 @@ export function ApprovalCard({
     <article
       className={clsx(
         "space-y-3 rounded-lg border bg-surface p-4",
-        pending ? "border-sev-high/40" : "border-line opacity-90",
+        pending ? "border-sev-high/40" : "border-line",
       )}
     >
       <div className="flex flex-wrap items-center gap-2">
@@ -39,7 +39,9 @@ export function ApprovalCard({
         <h3 className="text-sm font-semibold">{labelFor(approval.action)}</h3>
         <span className="max-w-full truncate font-mono text-xs text-ink-2">{approval.target}</span>
         <StatusPill status={approval.status} />
-        <span className="ml-auto font-mono text-[11px] text-ink-3">{approval.id}</span>
+        <span className="ml-auto font-mono text-[11px] text-ink-3" data-testid="approval-id">
+          {approval.id}
+        </span>
       </div>
       {ACTION_HELP[approval.action] ? (
         <p className="text-xs text-ink-3">{ACTION_HELP[approval.action]}</p>

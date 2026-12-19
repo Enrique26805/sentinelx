@@ -19,7 +19,7 @@ export default function InvestigationsPage() {
         actions={
           <Link
             href="/investigations/new"
-            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-accent-strong px-3 text-xs font-medium text-white hover:bg-accent"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-accent-strong px-3 text-xs font-medium text-white hover:bg-accent-stronger"
           >
             <Plus className="size-3.5" /> New investigation
           </Link>

@@ -14,11 +14,13 @@
   --color-line-strong: #2f3d56;
   --color-ink: #e6ebf3;
   --color-ink-2: #a7b1c2;
-  --color-ink-3: #6f7b90;
+  --color-ink-3: #8a96ab;
   --color-accent: #38bdf8;
-  --color-accent-strong: #0ea5e9;
+  /* Dark enough for white button text to pass WCAG AA contrast (5.9:1). */
+  --color-accent-strong: #0369a1;
+  --color-accent-stronger: #075985;
 
-  --color-sev-critical: #f43f5e;
+  --color-sev-critical: #fb7185;
   --color-sev-high: #fb923c;
   --color-sev-medium: #facc15;
   --color-sev-low: #38bdf8;
