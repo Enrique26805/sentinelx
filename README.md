@@ -42,27 +42,40 @@ uv sync --locked
 `--locked` installs the exact versions recorded in `uv.lock` and stops with an
 error if `uv.lock` no longer matches `pyproject.toml`.
 
-### 3. Generate the synthetic logs
+### 3. Generate the synthetic SOC lab
 
-The log data is not stored in Git (the `data/` folder is Git-ignored), so a new
-clone has none. Create it before using the SIEM server, the host, or the agent:
+The lab data is not stored in Git (the `data/` folder is Git-ignored), so a new
+clone has none. Create it before using the servers, the host, or the agent:
 
 ```shell
-uv run --locked python -m sentinelx.synthetic.generate_auth_logs
+uv run --locked python -m sentinelx.synthetic.generate
 ```
 
-This writes `data/siem/auth_events.jsonl` (86 login events) and
-`data/siem/ground_truth.json` (which events belong to each attack scenario).
+This writes one fictional week at "Arclight Logistics":
+
+| File | Contents |
+| --- | --- |
+| `data/siem/auth_events.jsonl` | 92 login events |
+| `data/endpoint/endpoint_events.jsonl` | 143 endpoint (EDR) events: programs, files, accounts, alerts |
+| `data/network/flows.jsonl` | 733 network flows, including DNS lookups |
+| `data/siem/ground_truth.json` | the answer key: which records belong to which scenario |
+
+The week contains six attack scenarios (brute force, data theft after the brute
+force, password spraying, phishing malware, a stolen admin account, and a
+prompt-injection probe) and two harmless look-alikes (an approved vulnerability
+scan and an employee travelling). See [docs/synthetic-lab.md](docs/synthetic-lab.md).
 The generator uses a fixed random seed, so every run produces identical files.
+Set `SENTINELX_DATA_DIR` to keep the data somewhere other than `data/`.
 
 ### 4. Check that it works
 
 ```shell
 uv run --locked sentinelx --tool count_events
-uv run --locked python -m unittest discover -s tests
+uv run --locked pytest
 ```
 
-The first command should report 86 events: 31 successful and 55 failed.
+The first command should report 92 events: 36 successful and 56 failed. The
+tests generate their own copy of the lab in a temporary folder.
 
 ### Optional tools
 
@@ -98,15 +111,25 @@ communicates with local clients over standard input/output (stdio).
 
 ## Run the SentinelX host
 
-The host starts the SIEM, mock threat-intelligence, mock endpoint-inventory,
-and mock network servers as child processes, connects to them over stdio, and
-discovers their tools:
+The host starts all five MCP servers (SIEM, threat intelligence, endpoint,
+network, incident response) as child processes, connects to them over stdio,
+and discovers their tools:
 
 ```shell
 uv run --locked sentinelx --list-tools
 ```
 
-Only these read-only tools are allowed by the host:
+The host allows read-only tools. The incident-response server's write tools
+are discovered but blocked by host policy. Some examples:
+
+```shell
+uv run --locked sentinelx --tool get_endpoint_alerts --args '{"min_severity": "high"}'
+uv run --locked sentinelx --tool detect_beaconing
+uv run --locked sentinelx --tool list_approved_changes --args '{"source_ip": "10.10.1.5"}'
+```
+
+In PowerShell, quote the JSON as `--args '{\"min_severity\": \"high\"}'`.
+The original single-tool commands still work:
 
 ```shell
 uv run --locked sentinelx --tool count_events
@@ -186,7 +209,7 @@ Git-ignored file `data\detections\alerts.jsonl`, and score them against
 `data\siem\ground_truth.json`:
 
 ```powershell
-uv run --locked python -m sentinelx.synthetic.generate_auth_logs
+uv run --locked python -m sentinelx.synthetic.generate
 uv run --locked sentinelx --detect
 ```
 

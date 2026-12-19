@@ -24,15 +24,77 @@ SERVER_SCRIPTS = {
     ),
     "sentinelx-endpoint": (PROJECT_ROOT / "src" / "sentinelx" / "servers" / "endpoint_server.py"),
     "sentinelx-network": PROJECT_ROOT / "src" / "sentinelx" / "servers" / "network_server.py",
+    "sentinelx-incident-response": (
+        PROJECT_ROOT / "src" / "sentinelx" / "servers" / "incident_response_server.py"
+    ),
 }
 AUDIT_LOG = PROJECT_ROOT / "data" / "audit" / "mcp_tool_calls.jsonl"
+# Read-only tools the host lets anyone call. The incident-response server's
+# write tools (create_incident, add_evidence, request_response_approval...) are
+# discovered but blocked here; only the investigation workflow may use them.
 ALLOWED_TOOLS = {
-    "sentinelx-siem": frozenset({"count_events", "get_events_by_ip"}),
-    "sentinelx-threat-intel": frozenset({"lookup_ip_reputation"}),
-    "sentinelx-endpoint": frozenset({"lookup_user_endpoint"}),
-    "sentinelx-network": frozenset({"get_network_activity_by_ip"}),
+    "sentinelx-siem": frozenset(
+        {
+            "count_events",
+            "get_events_by_ip",
+            "get_events_by_user",
+            "get_failed_logins",
+            "get_successful_logins",
+            "search_logs",
+            "get_event_details",
+            "correlate_ip_activity",
+            "get_detection_alerts",
+        }
+    ),
+    "sentinelx-threat-intel": frozenset(
+        {
+            "lookup_ip_reputation",
+            "check_domain_reputation",
+            "lookup_file_hash",
+            "check_known_exploited_vulnerability",
+        }
+    ),
+    "sentinelx-endpoint": frozenset(
+        {
+            "lookup_user_endpoint",
+            "get_endpoint_alerts",
+            "get_process_history",
+            "get_user_activity",
+            "get_file_events",
+            "get_account_changes",
+            "get_endpoint_status",
+        }
+    ),
+    "sentinelx-network": frozenset(
+        {
+            "get_network_activity_by_ip",
+            "get_connection_history",
+            "identify_unusual_ports",
+            "summarise_network_flows",
+            "get_dns_queries",
+            "detect_beaconing",
+            "detect_port_scan",
+        }
+    ),
+    "sentinelx-incident-response": frozenset(
+        {
+            "get_incident",
+            "list_incidents",
+            "generate_incident_report",
+            "list_approved_changes",
+            "get_approval_status",
+        }
+    ),
 }
-IP_TOOLS = frozenset({"get_events_by_ip", "lookup_ip_reputation", "get_network_activity_by_ip"})
+IP_TOOLS = frozenset(
+    {
+        "get_events_by_ip",
+        "lookup_ip_reputation",
+        "get_network_activity_by_ip",
+        "correlate_ip_activity",
+        "get_connection_history",
+    }
+)
 USER_TOOLS = frozenset({"lookup_user_endpoint"})
 
 
@@ -65,10 +127,21 @@ def validate_tool_request(
     tool_name: str,
     ip: str | None = None,
     username: str | None = None,
-) -> dict[str, str]:
+    raw_args: str | None = None,
+) -> dict[str, Any]:
     """Enforce the host's small allowlist and build tool arguments."""
     if not any(tool_name in allowed for allowed in ALLOWED_TOOLS.values()):
         raise PermissionError(f"Tool {tool_name!r} is not allowed by this host.")
+    if raw_args is not None:
+        if ip is not None or username is not None:
+            raise ValueError("Use either --args or --ip/--username, not both.")
+        try:
+            parsed = json.loads(raw_args)
+        except json.JSONDecodeError as error:
+            raise ValueError(f"--args must be a JSON object: {error}") from error
+        if not isinstance(parsed, dict):
+            raise ValueError("--args must be a JSON object.")
+        return parsed
     if tool_name in IP_TOOLS:
         if not ip:
             raise ValueError(f"The {tool_name} tool requires an IP address.")
@@ -120,7 +193,7 @@ async def call_tool(
     session: ClientSession,
     server_name: str,
     tool_name: str,
-    arguments: dict[str, str],
+    arguments: dict[str, Any],
 ) -> tuple[Any, bool]:
     """Call one tool and record the result in the audit log."""
     write_audit_record("tool_call_started", tool_name, arguments, server_name=server_name)
@@ -194,7 +267,7 @@ async def run_host(
     *,
     list_tools: bool,
     tool_name: str | None,
-    arguments: dict[str, str],
+    arguments: dict[str, Any],
     investigate_ip: str | None = None,
     agent_request: str | None = None,
 ) -> int:
@@ -417,6 +490,11 @@ def main() -> int:
     )
     parser.add_argument("--ip", help="IP address for a lookup tool")
     parser.add_argument("--username", help="username for lookup_user_endpoint")
+    parser.add_argument(
+        "--args",
+        metavar="JSON",
+        help='tool arguments as a JSON object, e.g. \'{"hostname": "WS-001"}\'',
+    )
     args = parser.parse_args()
 
     if args.list_tools:
@@ -456,7 +534,7 @@ def main() -> int:
         )
 
     try:
-        arguments = validate_tool_request(args.tool, args.ip, args.username)
+        arguments = validate_tool_request(args.tool, args.ip, args.username, args.args)
     except PermissionError as error:
         write_audit_record(
             "tool_call_denied",

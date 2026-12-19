@@ -29,8 +29,21 @@ def _ratio(numerator: int, denominator: int) -> float:
 
 
 def score_alerts(alerts: list[Alert], ground_truth: dict) -> dict:
-    """Compare alerts to the ground truth and return a metrics report."""
-    scenarios = {s["name"]: set(s["event_ids"]) for s in ground_truth["scenarios"]}
+    """Compare alerts to the ground truth and return a metrics report.
+
+    The lab also contains attacks that login rules cannot see (malware on a
+    laptop, a stolen password used without any failures). Those are listed as
+    out of scope here and measured by later components instead; counting them
+    as misses would blame these rules for a job they were never given.
+    """
+    scenarios = {
+        s["name"]: set(s["event_ids"])
+        for s in ground_truth["scenarios"]
+        if s["name"] in EXPECTED_TECHNIQUES
+    }
+    out_of_scope = sorted(
+        s["name"] for s in ground_truth["scenarios"] if s["name"] not in EXPECTED_TECHNIQUES
+    )
 
     per_alert = []
     detected: dict[str, bool] = {name: False for name in scenarios}
@@ -71,6 +84,7 @@ def score_alerts(alerts: list[Alert], ground_truth: dict) -> dict:
             "detected": sum(detected.values()),
             "missed": sorted(name for name, hit in detected.items() if not hit),
             "recall": _ratio(sum(detected.values()), len(scenarios)),
+            "out_of_scope": out_of_scope,
         },
         "events": {
             "attack_events": len(attack_events),
