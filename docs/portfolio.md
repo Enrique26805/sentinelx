@@ -30,7 +30,11 @@ whole stack runs with one `docker compose up`.
 - Integrated an **Isolation Forest anomaly detector** and a **hybrid-search RAG
   knowledge base (Qdrant)** as MCP tools. Predictions and retrieved knowledge
   are labelled and kept apart from observed evidence.
-- 227 Python and 91 frontend tests, including end-to-end failure-and-recovery
+- Added **OpenTelemetry distributed tracing and metrics**: one trace per
+  investigation across the FastAPI backend, the LangGraph agent's nodes, the MCP
+  client and each MCP server process (W3C trace context in MCP `_meta`),
+  viewable in Grafana/Tempo from Docker Compose. Off by default.
+- 237 Python and 91 frontend tests, including end-to-end failure-and-recovery
   scenarios. CI runs a full-stack Docker Compose smoke test on every pull request.
 
 (Use only the bullets you can explain in depth. Each one is backed by a lesson
@@ -62,6 +66,7 @@ in `docs/learning-notes/`.)
 | How do you know the agent is right? | `docs/evaluation.md`, grounding in milestone 3 |
 | Why does the model not decide the verdict? | milestone 3 lesson, "Who decides what" |
 | What happens when a server goes down? | milestone 4 lesson, reconnect bug |
+| How would you debug a slow or failing investigation? | milestone 5 lesson (tracing and metrics) |
 | Isolation Forest: why unsupervised, and how did you evaluate it? | `docs/ml-evaluation.md`, ML lesson |
 | How does hybrid search work, and how did you evaluate retrieval? | `docs/rag-evaluation.md`, RAG lesson |
 | What would you change to run this for real? | threat model "Residual risks", deployment "Putting it on the internet" |

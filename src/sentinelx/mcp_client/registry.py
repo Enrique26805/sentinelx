@@ -17,6 +17,7 @@ from sentinelx.config import data_dir
 
 # Non-secret settings a server may need: where Qdrant runs, which embeddings to use.
 PASSED_THROUGH = ("SENTINELX_QDRANT_URL", "SENTINELX_EMBEDDINGS")
+TELEMETRY_PREFIXES = ("SENTINELX_OTEL_", "OTEL_")
 
 
 @dataclass(frozen=True)
@@ -50,6 +51,11 @@ class ServerSpec:
         for name in PASSED_THROUGH:
             if os.environ.get(name):
                 env[name] = os.environ[name]
+        # Telemetry settings, so each server sends its spans to the same place
+        # as the host. The service name is left out: each server names itself.
+        for name, value in os.environ.items():
+            if name.startswith(TELEMETRY_PREFIXES) and name != "OTEL_SERVICE_NAME":
+                env[name] = value
         env.update(self.env)
         return env
 

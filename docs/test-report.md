@@ -7,7 +7,7 @@ with the commands below. CI runs all of them on every pull request.
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Python unit, integration and end-to-end | `uv run --locked pytest` | **227 passed** (plus 8 sub-tests) |
+| Python unit, integration and end-to-end | `uv run --locked pytest` | **237 passed** (plus 8 sub-tests) |
 | Backend on PostgreSQL 16 | `SENTINELX_TEST_DATABASE_URL=... uv run --locked pytest tests/backend` | passes in CI (`backend-postgres` job) |
 | Dashboard (Vitest) | `cd frontend && npm test` | **91 passed**, 6 skipped (the skipped ones need a running API) |
 | Lint and format | `uv run --locked ruff check . && uv run --locked ruff format --check .`; `npm run lint && npm run typecheck` | clean |
@@ -30,7 +30,8 @@ with the commands below. CI runs all of them on every pull request.
 | Original host and agent | `test_host.py`, `test_agent.py` | 20 |
 | Synthetic lab | `test_synthetic_lab.py` | 9 |
 | Incident case store and server | `test_incident_response.py` | 8 |
-| Backend API (alerts, incidents, investigations, intel, access, schema) | `backend/` | 36 |
+| Backend API (alerts, incidents, investigations, intel, access, schema, tracing) | `backend/` | 38 |
+| OpenTelemetry tracing and metrics (off by default, spans, cross-process trace) | `test_telemetry.py` | 8 |
 
 ## What the end-to-end suite proves
 

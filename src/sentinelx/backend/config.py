@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from sentinelx.config import PROJECT_ROOT, data_path
+from sentinelx.telemetry import is_enabled
 
 __all__ = ["PROJECT_ROOT", "Settings", "get_settings"]
 
@@ -30,6 +31,9 @@ class Settings:
     # Investigations are expensive (they start five MCP servers), so cap how
     # many can be queued or running at once.
     max_active_investigations: int = 3
+    # OpenTelemetry tracing and metrics (see sentinelx/telemetry.py). Off by
+    # default; SENTINELX_OTEL_ENABLED=true turns it on.
+    otel_enabled: bool = False
 
 
 def get_settings() -> Settings:
@@ -42,4 +46,5 @@ def get_settings() -> Settings:
         cors_origins=tuple(origin.strip() for origin in origins.split(",") if origin.strip()),
         auth_required=os.environ.get("SENTINELX_AUTH_REQUIRED", "").lower() in ("1", "true", "yes"),
         max_active_investigations=int(os.environ.get("SENTINELX_MAX_ACTIVE_INVESTIGATIONS", "3")),
+        otel_enabled=is_enabled(),
     )

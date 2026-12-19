@@ -10,6 +10,10 @@
 #   docker compose --profile llm up -d
 #   docker compose exec ollama ollama pull qwen2.5:3b
 #
+# Optional tracing and metrics (OpenTelemetry), viewed in Grafana:
+#   SENTINELX_OTEL_ENABLED=true docker compose --profile observability up -d
+#   open http://localhost:3001            # Grafana: Explore -> Tempo for traces
+#
 # Every port is bound to 127.0.0.1, so nothing is reachable from other
 # computers. The passwords below are for a local, synthetic-data lab only.
 services:
@@ -46,6 +50,11 @@ services:
       SENTINELX_CORS_ORIGINS: http://localhost:3000
       # Used only by the agent's LLM planner (profile "llm").
       OLLAMA_HOST: http://ollama:11434
+      # OpenTelemetry: off unless you set SENTINELX_OTEL_ENABLED=true when
+      # starting Compose. Spans and metrics go to the otel-lgtm service
+      # (profile "observability") over OTLP/HTTP; the MCP servers inherit this.
+      SENTINELX_OTEL_ENABLED: ${SENTINELX_OTEL_ENABLED:-false}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-lgtm:4318
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
@@ -74,6 +83,16 @@ services:
       - "127.0.0.1:11434:11434"
     volumes:
       - ollama-models:/root/.ollama
+
+  # One container with an OpenTelemetry Collector, Tempo (traces), Prometheus
+  # (metrics), Loki (logs) and Grafana to look at them. A lab viewer, not a
+  # production setup: Grafana's login is disabled and data is kept in memory.
+  otel-lgtm:
+    image: grafana/otel-lgtm:0.44.0
+    profiles: ["observability"]
+    ports:
+      - "127.0.0.1:3001:3000" # Grafana (3000 is the dashboard)
+      - "127.0.0.1:4318:4318" # OTLP/HTTP, for a backend or CLI run outside Compose
 
 volumes:
   postgres-data:
