@@ -35,7 +35,8 @@ the images build. After that, `docker compose up -d` starts in seconds.
 | `ollama` | `ollama/ollama` (profile `llm`) | volume `ollama-models` |
 
 On its first start the backend generates the synthetic lab into `/data`,
-applies database migrations, and starts the API. Its health check
+applies database migrations, loads the detection rules' alerts (repeat starts
+skip alerts already stored), and starts the API. Its health check
 (`/api/v1/health`) must pass before the dashboard starts.
 
 ## Security choices

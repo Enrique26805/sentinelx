@@ -1,8 +1,82 @@
-# SentinelX
+# SentinelX: Agentic AI Security Operations Center
 
-SentinelX is a learning project for building an AI-assisted Security Operations
-Center (SOC). It currently uses fictional authentication events and local MCP
-servers; it does not connect to a real organization's systems or threat feeds.
+SentinelX investigates suspicious security activity the way a careful SOC
+analyst would, but through the **Model Context Protocol (MCP)**. Ask it to
+"investigate 203.0.113.45" and it gathers evidence from seven independent
+security services. It follows the leads it finds (the account behind a login,
+the computer that account reached, the file that computer ran), maps the
+behaviour to MITRE ATT&CK, scores the severity with reasons, and proposes
+response actions for a person to approve. Every claim in its report cites the
+evidence behind it.
+
+It is a learning and portfolio project. All data is **synthetic**: a
+fictional company's week with six attacks and two harmless look-alikes.
+Nothing connects to real systems, feeds or networks.
+
+## Quick start
+
+```shell
+git clone https://github.com/Enrique26805/sentinelx.git
+cd sentinelx
+docker compose up -d --build          # PostgreSQL, Qdrant, API + 7 MCP servers, dashboard
+python scripts/smoke_test.py          # optional end-to-end check
+```
+
+Open http://localhost:3000. To work on the Python side without Docker, see
+[Setup](#setup) below.
+
+## What it does
+
+| Capability | How |
+| --- | --- |
+| Investigate across 7 MCP servers (41 tools) | SIEM, threat intel, network, endpoint, incident response, anomaly detection, knowledge |
+| Evidence-first verdicts without AI | Deterministic engine: bounded pivoting, scored findings, timeline, ATT&CK map |
+| Agentic investigation | LangGraph agent; the playbook or a local LLM (Ollama) picks tools, code validates every pick |
+| Human in the loop | Response actions are only *requested*; an admin approves or rejects them, and nothing executes |
+| Hallucination control | Each narrative sentence must cite evidence that contains what it claims |
+| Prompt-injection defence | Attacker text in logs is scrubbed, fenced, never pivoted on, and reported |
+| Anomaly detection | Isolation Forest over activity windows, used as low-weight, labelled predictions |
+| RAG | 34 cited documents with hybrid search in Qdrant, kept apart from evidence |
+| Live dashboard | Next.js: alert queue, live investigations (SSE), incidents, approvals, audit, MCP registry |
+| Measured | Scorecard against the answer key, plus variant labs with unseen attacker infrastructure |
+
+```mermaid
+flowchart LR
+    ui["Dashboard (Next.js)"] --> api["API (FastAPI + PostgreSQL)"]
+    api --> eng["Engine / LangGraph agent"]
+    eng --> mcp["MCP client: policy, schema, audit"]
+    mcp --> s1["SIEM"] & s2["Threat intel"] & s3["Network"] & s4["Endpoint"] & s5["Incident response"] & s6["Anomaly (ML)"] & s7["Knowledge (RAG)"]
+    s7 --> q[("Qdrant")]
+```
+
+## Results on the synthetic lab
+
+| Metric | Engine | Agent (playbook planner) |
+| --- | ---: | ---: |
+| Verdict accuracy (8 scenarios) | 100% | 100% |
+| ATT&CK technique recall | 80% | 80% |
+| Evidence completeness | 100% | 100% |
+| Unsupported narrative claims | 0 | 0 |
+
+Verdicts stay correct on five variant labs whose attacker IPs, hashes and
+domains are unknown to threat intelligence. The numbers measure consistency
+with scenarios written for this project, not performance on a real network.
+Details and known gaps: [docs/evaluation.md](docs/evaluation.md).
+
+## Documentation
+
+| Read | For |
+| --- | --- |
+| [Architecture](docs/architecture.md) | Components, MCP flow, agent graph, data model (diagrams) |
+| [Learning path](docs/learning-notes/README.md) | 18 lessons in build order, each with a knowledge check |
+| [Threat model](docs/security/threat-model.md) | Trust boundaries, threats, mitigations and the tests that cover them |
+| [Evaluation](docs/evaluation.md) and [test report](docs/test-report.md) | How well it works, and how that is measured |
+| [Deployment](docs/deployment.md) | Docker Compose, the optional local LLM, troubleshooting |
+| [Synthetic lab](docs/synthetic-lab.md) | The fictional company and its eight scenarios |
+| [Glossary](docs/glossary.md) | SOC, MCP and AI terms in plain words |
+| [Portfolio notes](docs/portfolio.md) | Resume bullets, demo script, interview questions |
+
+---
 
 ## Setup
 
@@ -174,7 +248,7 @@ Each tool invocation is recorded in the local, Git-ignored file
 boundary for this learning phase, not a complete production authorization
 system.
 
-## Investigate across all five servers (no AI needed)
+## Investigate across every server (no AI needed)
 
 The investigation engine starts from any indicator in your request, gathers
 evidence from every server, follows the leads it finds (the user behind a
