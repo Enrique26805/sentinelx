@@ -401,6 +401,11 @@ def main() -> int:
     mode.add_argument("--list-tools", action="store_true", help="discover tools from all servers")
     mode.add_argument("--tool", help="call an approved tool")
     mode.add_argument(
+        "--detect",
+        action="store_true",
+        help="run brute force and password spray detection rules and score them",
+    )
+    mode.add_argument(
         "--investigate-ip",
         metavar="IP",
         help="query all mock data sources for one IP and look up matched users",
@@ -418,6 +423,13 @@ def main() -> int:
         if args.ip is not None or args.username is not None:
             parser.error("--ip and --username can only be used with --tool.")
         return asyncio.run(run_host(list_tools=True, tool_name=None, arguments={}))
+
+    if args.detect:
+        if args.ip is not None or args.username is not None:
+            parser.error("--ip and --username cannot be combined with --detect.")
+        from sentinelx.detections.__main__ import main as run_detections
+
+        return run_detections()
 
     if args.investigate_ip is not None:
         if args.ip is not None or args.username is not None:

@@ -178,6 +178,21 @@ export SENTINELX_OLLAMA_MODEL="qwen2.5:3b"
 All security data in this learning project is synthetic. The agent must not be
 treated as an autonomous response system.
 
+## Run the detection rules
+
+Phase 5 adds rule-based detections for brute force (ATT&CK T1110.001) and
+password spraying (T1110.003). They read the synthetic logs, write alerts to the
+Git-ignored file `data\detections\alerts.jsonl`, and score them against
+`data\siem\ground_truth.json`:
+
+```powershell
+uv run --locked python -m sentinelx.synthetic.generate_auth_logs
+uv run --locked sentinelx --detect
+```
+
+See [docs/detections.md](docs/detections.md) for how the thresholds and time
+windows were chosen and which false positives to expect on real data.
+
 ## MCP building blocks
 
 - **Tools** perform an operation, such as counting events or filtering by IP.
