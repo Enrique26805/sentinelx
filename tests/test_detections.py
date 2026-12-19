@@ -3,7 +3,7 @@ import io
 import json
 import tempfile
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from sentinelx.detections import (
@@ -15,7 +15,7 @@ from sentinelx.detections import (
 from sentinelx.detections.__main__ import run
 from sentinelx.synthetic import generate_auth_logs
 
-T0 = datetime(2026, 10, 7, 20, 0, 0, tzinfo=timezone.utc)
+T0 = datetime(2026, 10, 7, 20, 0, 0, tzinfo=UTC)
 _counter = 0
 
 
