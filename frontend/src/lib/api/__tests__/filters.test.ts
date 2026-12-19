@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterAlerts, parseAlertQuery, sortAlerts } from "../filters";
+import { filterAlerts, parseAlertQuery, parseId, sortAlerts } from "../filters";
 import { MOCK_ALERTS } from "../mock/alerts";
 import { alertQueryToSearch } from "../query-string";
 
@@ -16,12 +16,10 @@ describe("filterAlerts", () => {
   });
 
   it("searches users, IPs, hosts, ids and ATT&CK ids, ignoring case", () => {
-    expect(filterAlerts(MOCK_ALERTS, { search: "203.0.113.77" }).map((a) => a.id)).toEqual([
-      "ALR-1007",
-      "ALR-1008",
-    ]);
+    expect(filterAlerts(MOCK_ALERTS, { search: "203.0.113.77" }).map((a) => a.id)).toEqual([1007, 1008]);
     expect(filterAlerts(MOCK_ALERTS, { search: "ws-004" }).length).toBe(3);
-    expect(filterAlerts(MOCK_ALERTS, { search: "t1567.002" }).map((a) => a.id)).toEqual(["ALR-1006"]);
+    expect(filterAlerts(MOCK_ALERTS, { search: "t1567.002" }).map((a) => a.id)).toEqual([1006]);
+    expect(filterAlerts(MOCK_ALERTS, { search: "alr-1013" }).map((a) => a.id)).toEqual([1013]);
   });
 
   it("returns everything for an empty query", () => {
@@ -33,9 +31,9 @@ describe("sortAlerts", () => {
   it("puts the worst severity first by default, newest first within a severity", () => {
     const sorted = sortAlerts(MOCK_ALERTS);
     expect(sorted[0].severity).toBe("critical");
-    expect(sorted.at(-1)?.severity).toBe("info");
+    expect(sorted.at(-1)?.severity).toBe("low");
     const criticals = sorted.filter((a) => a.severity === "critical");
-    const times = criticals.map((a) => Date.parse(a.createdAt));
+    const times = criticals.map((a) => Date.parse(a.first_seen));
     expect(times).toEqual([...times].sort((a, b) => b - a));
   });
 
@@ -60,7 +58,23 @@ describe("parseAlertQuery", () => {
 
   it("round-trips through the URL", () => {
     const query = parseAlertQuery({ severity: "high", source: "anomaly_model", q: "jsmith" });
+    expect(query.source).toEqual(["anomaly_model"]);
     const search = new URLSearchParams(alertQueryToSearch(query));
     expect(parseAlertQuery(Object.fromEntries(search))).toEqual(query);
+  });
+});
+
+describe("parseId", () => {
+  it("accepts only plain positive numbers", () => {
+    expect(parseId("2001")).toBe(2001);
+    expect(parseId("2001abc")).toBeNull();
+    expect(parseId("-1")).toBeNull();
+    expect(parseId(undefined)).toBeNull();
+  });
+});
+
+describe("parseAlertQuery sources", () => {
+  it("drops source values with unexpected characters", () => {
+    expect(parseAlertQuery({ source: "detections,<script>" }).source).toEqual(["detections"]);
   });
 });

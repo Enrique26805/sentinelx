@@ -1,42 +1,39 @@
 /**
  * Pure functions that filter, sort and count alerts.
  *
- * They are kept separate from the mock API so they can be unit-tested and so
- * the URL-parsing code can reuse them. The real backend filters on the server;
- * these functions then only describe the expected behaviour.
+ * The backend filters on a single severity and status. The queue needs more
+ * (several severities at once, free-text search, sort order), so the
+ * dashboard's server applies these functions to the alerts it fetched. They
+ * are pure (no I/O), which makes them easy to unit-test.
  */
 
+import { alertHosts, alertIps } from "./alert-details";
 import {
-  ALERT_SOURCES,
   ALERT_STATUSES,
   SEVERITIES,
+  alertRef,
   type Alert,
   type AlertQuery,
   type AlertSort,
-  type AlertStatus,
+  type IncidentQuery,
+  INCIDENT_STATUSES,
   type Severity,
 } from "./types";
 
 /** Lower number = more urgent. Used to sort by severity. */
-export const SEVERITY_RANK: Record<Severity, number> = {
-  critical: 0,
-  high: 1,
-  medium: 2,
-  low: 3,
-  info: 4,
-};
+export const SEVERITY_RANK: Record<Severity, number> = { critical: 0, high: 1, medium: 2, low: 3 };
 
 function matchesSearch(alert: Alert, search: string): boolean {
   const needle = search.trim().toLowerCase();
   if (!needle) return true;
   const haystack = [
-    alert.id,
-    alert.title,
+    alertRef(alert.id),
+    alert.summary,
     alert.rule,
-    ...alert.entities.users,
-    ...alert.entities.ips,
-    ...alert.entities.hosts,
-    ...alert.mitre.map((t) => t.id),
+    ...alert.users,
+    ...alertIps(alert),
+    ...alertHosts(alert),
+    ...alert.techniques.map((t) => t.id),
   ]
     .join(" ")
     .toLowerCase();
@@ -54,52 +51,74 @@ export function filterAlerts(alerts: Alert[], query: AlertQuery): Alert[] {
 }
 
 export function sortAlerts(alerts: Alert[], sort: AlertSort = "severity"): Alert[] {
-  const byTime = (a: Alert, b: Alert) => Date.parse(b.createdAt) - Date.parse(a.createdAt);
+  const byTime = (a: Alert, b: Alert) =>
+    Date.parse(b.first_seen) - Date.parse(a.first_seen) || b.id - a.id;
   const copy = [...alerts];
   if (sort === "newest") return copy.sort(byTime);
   if (sort === "oldest") return copy.sort((a, b) => -byTime(a, b));
   // Default triage order: worst severity first, newest first within a severity.
-  return copy.sort(
-    (a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || byTime(a, b),
-  );
+  return copy.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || byTime(a, b));
 }
 
-export function countBy<K extends string>(
-  alerts: Alert[],
-  keys: readonly K[],
-  pick: (a: Alert) => K,
-): Record<K, number> {
-  const counts = Object.fromEntries(keys.map((k) => [k, 0])) as Record<K, number>;
-  for (const a of alerts) counts[pick(a)] += 1;
+export function openBySeverity(alerts: Alert[]): Record<Severity, number> {
+  const counts = Object.fromEntries(SEVERITIES.map((s) => [s, 0])) as Record<Severity, number>;
+  for (const a of alerts) if (a.status !== "closed") counts[a.severity] += 1;
   return counts;
 }
 
-export const countBySeverity = (alerts: Alert[]) =>
-  countBy<Severity>(alerts, SEVERITIES, (a) => a.severity);
-export const countByStatus = (alerts: Alert[]) =>
-  countBy<AlertStatus>(alerts, ALERT_STATUSES, (a) => a.status);
+export function sourcesOf(alerts: Alert[]): string[] {
+  return [...new Set(alerts.map((a) => a.source))].sort();
+}
+
+/** Build the whole queue response from every alert the backend returned. */
+export function buildAlertList(all: Alert[], query: AlertQuery, asOf: string) {
+  const items = sortAlerts(filterAlerts(all, query), query.sort);
+  return {
+    items,
+    total: items.length,
+    openBySeverity: openBySeverity(all),
+    sources: sourcesOf(all),
+    asOf,
+  };
+}
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
+const first = (raw: string | string[] | undefined) => (Array.isArray(raw) ? raw[0] : raw);
+
 /** Keep only values from an allowed list, so a hand-edited URL can't break anything. */
-function pickList<T extends string>(raw: string | string[] | undefined, allowed: readonly T[]): T[] {
+function pickList<T extends string>(raw: string | string[] | undefined, allowed?: readonly T[]): T[] {
   const values = (Array.isArray(raw) ? raw : (raw ?? "").split(","))
     .map((v) => v.trim())
-    .filter(Boolean);
+    .filter((v) => v && v.length <= 64);
+  if (!allowed) return values as T[];
   return values.filter((v): v is T => (allowed as readonly string[]).includes(v));
 }
 
-/** Turn the page's URL query string into a typed, validated AlertQuery. */
+/** Turn the alert queue's URL query string into a typed, validated AlertQuery. */
 export function parseAlertQuery(params: SearchParams): AlertQuery {
-  const sortRaw = Array.isArray(params.sort) ? params.sort[0] : params.sort;
+  const sortRaw = first(params.sort);
   const sort: AlertSort =
     sortRaw === "newest" || sortRaw === "oldest" || sortRaw === "severity" ? sortRaw : "severity";
-  const searchRaw = Array.isArray(params.q) ? params.q[0] : params.q;
   return {
     severity: pickList(params.severity, SEVERITIES),
     status: pickList(params.status, ALERT_STATUSES),
-    source: pickList(params.source, ALERT_SOURCES),
-    search: (searchRaw ?? "").slice(0, 200),
+    source: pickList<string>(params.source).filter((s) => /^[a-z0-9_-]+$/i.test(s)),
+    search: (first(params.q) ?? "").slice(0, 200),
     sort,
   };
+}
+
+export function parseIncidentQuery(params: SearchParams): IncidentQuery {
+  return {
+    status: pickList(params.status, INCIDENT_STATUSES),
+    severity: pickList(params.severity, SEVERITIES),
+  };
+}
+
+/** Parse a numeric id from the URL; anything else is "not found". */
+export function parseId(raw: string | string[] | undefined): number | null {
+  const value = first(raw);
+  if (!value || !/^\d{1,9}$/.test(value)) return null;
+  return Number(value);
 }

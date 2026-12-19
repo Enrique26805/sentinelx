@@ -80,6 +80,9 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       # npm ci installs exactly what package-lock.json records.
       - run: npm ci
+      # Regenerate the API types from docs/api/openapi.json, so a backend change
+      # that breaks the dashboard fails the type check below.
+      - run: npm run api:types
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test

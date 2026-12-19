@@ -307,7 +307,14 @@ npm ci
 npm run dev
 ```
 
-Then open http://localhost:3000. See `frontend/README.md` for details.
+Then open http://localhost:3000. It uses built-in synthetic data until you
+point it at the backend API (started as in "Run the backend API" above):
+
+```bash
+SENTINELX_API_URL=http://127.0.0.1:8000 npm run dev
+```
+
+See `frontend/README.md` for details.
 
 ## Search the security knowledge base
 

@@ -16,8 +16,41 @@ npm ci          # install the exact versions in package-lock.json
 npm run dev     # start the dev server on http://localhost:3000
 ```
 
-Until the FastAPI backend is connected, the dashboard reads from a built-in
-mock API with synthetic data for the Arclight Logistics lab.
+By default the dashboard reads from a built-in mock API with synthetic data
+for the Arclight Logistics lab. To use the real FastAPI backend, start it (see
+the root README) and tell the dashboard where it is:
+
+```bash
+# macOS or Linux
+SENTINELX_API_URL=http://127.0.0.1:8000 npm run dev
+```
+
+```powershell
+# PowerShell
+$env:SENTINELX_API_URL = "http://127.0.0.1:8000"; npm run dev
+```
+
+The sidebar shows which source is in use ("Demo data" or "Live backend").
+The variable is read only on the dashboard's server; the browser never talks
+to the backend directly.
+
+## The API contract
+
+The backend publishes its API as OpenAPI in `docs/api/openapi.json`. After it
+changes, regenerate the TypeScript types and let the compiler show what to
+update:
+
+```shell
+npm run api:types   # writes src/lib/api/generated/schema.ts
+npm run typecheck
+```
+
+To run the HTTP client's integration tests against a running backend with
+imported alerts:
+
+```bash
+SENTINELX_IT_API_URL=http://127.0.0.1:8000 npm test
+```
 
 ## Checks (the same ones CI runs)
 
@@ -34,7 +67,8 @@ npm run build      # production build
 | --- | --- |
 | `src/app/` | Routes. Each folder is a URL, e.g. `src/app/alerts/page.tsx` is `/alerts`. |
 | `src/components/` | UI pieces: `layout/` (sidebar, header), `ui/` (badges, cards), one folder per screen. |
-| `src/lib/api/` | The data layer: `types.ts` (the contract), `client.ts` (the interface), `mock/` (synthetic data). |
+| `src/lib/api/` | The data layer: `generated/` (types from OpenAPI), `types.ts`, `client.ts` (the interface), `http.ts` (real backend), `mock/` (synthetic data). |
+| `src/app/actions.ts` | Server Actions: status changes and notes. |
 | `src/lib/format.ts` | Date, age and label formatting. |
 
 Lessons for each milestone are in `docs/learning-notes/` at the repository root.

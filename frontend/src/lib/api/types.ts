@@ -1,67 +1,66 @@
 /**
- * Domain types shared by every screen of the SentinelX dashboard.
+ * Domain types for the SentinelX dashboard.
  *
- * These types are the frontend's side of the API contract. The mock API and
- * the real HTTP client both return exactly these shapes, so the screens never
- * know (or care) which one is behind them.
+ * The backend publishes its API contract as OpenAPI (docs/api/openapi.json).
+ * `npm run api:types` turns that file into TypeScript in generated/schema.ts,
+ * and this file gives those generated types friendly names. If the backend
+ * changes a field, regenerating the types makes TypeScript point at every
+ * screen that needs to change. CI fails if the generated file is out of date.
  */
 
-/** How bad something is. Ordered from worst to least bad. */
-export const SEVERITIES = ["critical", "high", "medium", "low", "info"] as const;
-export type Severity = (typeof SEVERITIES)[number];
+import type { components } from "./generated/schema";
 
-/** Where an alert is in the analyst's workflow. */
-export const ALERT_STATUSES = ["new", "triaging", "escalated", "closed"] as const;
-export type AlertStatus = (typeof ALERT_STATUSES)[number];
+type Schemas = components["schemas"];
 
-/** What raised the alert. */
-export const ALERT_SOURCES = ["detection_rule", "anomaly_model", "threat_intel"] as const;
-export type AlertSource = (typeof ALERT_SOURCES)[number];
+export type Alert = Schemas["AlertRead"];
+export type AlertPage = Schemas["AlertPage"];
+export type AlertUpdate = Schemas["AlertUpdate"];
+export type Incident = Schemas["IncidentRead"];
+export type IncidentSummary = Schemas["IncidentSummary"];
+export type IncidentPage = Schemas["IncidentPage"];
+export type IncidentUpdate = Schemas["IncidentUpdate"];
+export type Note = Schemas["NoteRead"];
+export type Timeline = Schemas["Timeline"];
+export type TimelineEntry = Schemas["TimelineEntry"];
+export type Technique = Schemas["Technique"];
+export type Health = Schemas["Health"];
 
-/** A MITRE ATT&CK technique, e.g. T1110.001 Password Guessing. */
-export interface MitreTechnique {
-  id: string;
-  name: string;
-  tactic: string;
-}
+export type Severity = Alert["severity"];
+export type AlertStatus = Alert["status"];
+export type IncidentStatus = Incident["status"];
 
-/** The users, IP addresses and hosts an alert or incident is about. */
-export interface Entities {
-  users: string[];
-  ips: string[];
-  hosts: string[];
-}
+/**
+ * Build a list that must contain every member of a union type. If the backend
+ * adds a status, TypeScript reports an error here until the list is updated.
+ */
+const allOf =
+  <T extends string>() =>
+  <const L extends readonly T[]>(list: L & ([T] extends [L[number]] ? unknown : never)) =>
+    list;
 
-/** One alert in the queue: a signal that something needs a human to look. */
-export interface Alert {
-  id: string;
-  title: string;
-  description: string;
-  severity: Severity;
-  status: AlertStatus;
-  source: AlertSource;
-  /** Detection rule or model that fired, e.g. "brute_force". */
-  rule: string;
-  createdAt: string;
-  firstSeen: string;
-  lastSeen: string;
-  eventCount: number;
-  entities: Entities;
-  mitre: MitreTechnique[];
-  /** 0 to 1: how sure the detector is that this is worth looking at. */
-  confidence: number;
-  assignee: string | null;
-  incidentId: string | null;
-}
+/** Worst first. */
+export const SEVERITIES = allOf<Severity>()(["critical", "high", "medium", "low"]);
+export const ALERT_STATUSES = allOf<AlertStatus>()(["new", "triaged", "closed"]);
+export const INCIDENT_STATUSES = allOf<IncidentStatus>()([
+  "open",
+  "investigating",
+  "contained",
+  "resolved",
+  "closed",
+]);
 
 export type AlertSort = "severity" | "newest" | "oldest";
 
-/** Query options for the alert queue. Every field is optional. */
+/**
+ * What the alert queue can ask for. The backend filters on one severity and
+ * one status; search, multi-select and sorting are done by the dashboard's
+ * server (see lib/api/filters.ts).
+ */
 export interface AlertQuery {
   severity?: Severity[];
   status?: AlertStatus[];
-  source?: AlertSource[];
-  /** Free text matched against title, id, rule, users, IPs and hosts. */
+  source?: string[];
+  /** Free text matched against summary, rule, users, IPs, hosts and ATT&CK ids. */
   search?: string;
   sort?: AlertSort;
 }
@@ -71,8 +70,23 @@ export interface AlertListResponse {
   total: number;
   /** Open (not closed) alerts per severity, ignoring filters, for the summary cards. */
   openBySeverity: Record<Severity, number>;
-  /** All alerts per status, ignoring filters. */
-  countsByStatus: Record<AlertStatus, number>;
+  /** Every alert source present in the queue, for the source filter. */
+  sources: string[];
   /** When this data was read. Ages ("3h ago") are measured from here. */
   asOf: string;
 }
+
+export interface IncidentQuery {
+  status?: IncidentStatus[];
+  severity?: Severity[];
+}
+
+export interface IncidentListResponse {
+  items: IncidentSummary[];
+  total: number;
+  asOf: string;
+}
+
+/** Readable references: alert 1007 shows as ALR-1007, incident 2001 as INC-2001. */
+export const alertRef = (id: number) => `ALR-${id}`;
+export const incidentRef = (id: number) => `INC-${id}`;

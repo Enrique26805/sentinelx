@@ -8,17 +8,25 @@ import { usePathname } from "next/navigation";
 /** Screens that exist so far. Later milestones add to this list. */
 export const NAV_ITEMS = [
   { href: "/alerts", label: "Alert queue", icon: Bell, ready: true },
-  { href: "/incidents", label: "Incidents", icon: Briefcase, ready: false },
+  { href: "/incidents", label: "Incidents", icon: Briefcase, ready: true },
   { href: "/investigations", label: "Investigations", icon: Bot, ready: false },
   { href: "/threats", label: "Anomalies & intel", icon: Radar, ready: false },
 ] as const;
 
+/** The highlighted link follows the current URL. */
 export function NavLinks() {
-  const pathname = usePathname();
+  return <NavList pathname={usePathname()} />;
+}
+
+/**
+ * The links themselves. While the URL is not known yet (during prerendering),
+ * the sidebar renders them with nothing highlighted.
+ */
+export function NavList({ pathname }: { pathname: string | null }) {
   return (
     <nav aria-label="Main" className="flex-1 space-y-0.5 p-3">
       {NAV_ITEMS.map(({ href, label, icon: Icon, ready }) => {
-        const active = pathname === href || pathname.startsWith(`${href}/`);
+        const active = pathname !== null && (pathname === href || pathname.startsWith(`${href}/`));
         if (!ready) {
           return (
             <span

@@ -6,7 +6,6 @@ const STYLES: Record<Severity, string> = {
   high: "bg-sev-high/15 text-sev-high ring-sev-high/40",
   medium: "bg-sev-medium/15 text-sev-medium ring-sev-medium/40",
   low: "bg-sev-low/15 text-sev-low ring-sev-low/40",
-  info: "bg-sev-info/15 text-sev-info ring-sev-info/30",
 };
 
 export const SEVERITY_DOT: Record<Severity, string> = {
@@ -14,7 +13,6 @@ export const SEVERITY_DOT: Record<Severity, string> = {
   high: "bg-sev-high",
   medium: "bg-sev-medium",
   low: "bg-sev-low",
-  info: "bg-sev-info",
 };
 
 export function SeverityBadge({ severity, className }: { severity: Severity; className?: string }) {

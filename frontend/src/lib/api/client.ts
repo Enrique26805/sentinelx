@@ -1,15 +1,35 @@
 /**
- * The one interface every screen uses to read SentinelX data.
+ * The one interface every screen uses to read and change SentinelX data.
  *
- * Two implementations exist: the mock API (synthetic data in memory) and, from
- * a later milestone, an HTTP client for the FastAPI backend. Screens import
- * `getApi()` and never a specific implementation, so swapping the data source
- * is a configuration change, not a rewrite.
+ * Two implementations exist: the mock API (synthetic data in memory) and the
+ * HTTP client for the FastAPI backend. Screens call `getApi()` and never pick
+ * an implementation themselves, so switching is a configuration change.
  */
 
-import type { Alert, AlertListResponse, AlertQuery } from "./types";
+import type {
+  Alert,
+  AlertListResponse,
+  AlertQuery,
+  AlertStatus,
+  Health,
+  Incident,
+  IncidentListResponse,
+  IncidentQuery,
+  IncidentUpdate,
+  Note,
+  Timeline,
+} from "./types";
 
 export interface SentinelApi {
+  /** "mock" or "http", shown in the sidebar so nobody mistakes demo data for real data. */
+  readonly kind: "mock" | "http";
+  health(): Promise<Health>;
   listAlerts(query?: AlertQuery): Promise<AlertListResponse>;
-  getAlert(id: string): Promise<Alert | null>;
+  getAlert(id: number): Promise<Alert | null>;
+  updateAlertStatus(id: number, status: AlertStatus): Promise<Alert>;
+  listIncidents(query?: IncidentQuery): Promise<IncidentListResponse>;
+  getIncident(id: number): Promise<Incident | null>;
+  getTimeline(id: number): Promise<Timeline | null>;
+  updateIncident(id: number, update: IncidentUpdate): Promise<Incident>;
+  addNote(incidentId: number, message: string): Promise<Note>;
 }
