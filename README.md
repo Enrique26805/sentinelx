@@ -159,6 +159,27 @@ Each tool invocation is recorded in the local, Git-ignored file
 boundary for this learning phase, not a complete production authorization
 system.
 
+## Investigate across all five servers (no AI needed)
+
+The investigation engine starts from any indicator in your request, gathers
+evidence from every server, follows the leads it finds (the user behind a
+login, the computer that user reached, the file that computer ran), and writes
+a report with a verdict, a severity score, a timeline, ATT&CK techniques and
+recommended actions:
+
+```shell
+uv run --locked sentinelx --investigate "Investigate 203.0.113.45"
+uv run --locked sentinelx --investigate "user kchen" --create-case
+uv run --locked sentinelx --investigate "What happened on WS-004?" --format json
+uv run --locked sentinelx --servers
+```
+
+`--create-case` opens an incident on the Incident Response server for a
+suspicious or malicious verdict and files each recommended action as a pending
+approval request. Nothing is executed. `--servers` shows every server's health
+and its tools, resources and prompts. See
+[docs/learning-notes/milestone-2-investigation-engine.md](docs/learning-notes/milestone-2-investigation-engine.md).
+
 ## Run the local investigation agent
 
 Phase 4 adds a bounded LangGraph workflow that asks a local Ollama model which

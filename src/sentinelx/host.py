@@ -466,6 +466,44 @@ async def run_host(
         return 0 if all_calls_succeeded else 1
 
 
+async def run_investigate(text: str, create_case: bool, output: str) -> int:
+    """Extract indicators from free text and investigate them across all servers."""
+    from sentinelx.investigation import extract, investigate_live
+    from sentinelx.investigation.report import render_markdown
+
+    seeds = extract(text)
+    if not seeds:
+        print("No IP, user, host, domain, hash or CVE found in the request.", file=sys.stderr)
+        return 2
+
+    async def progress(kind: str, payload: dict[str, Any]) -> None:
+        if kind == "evidence":
+            mark = "ok " if payload["success"] else "ERR"
+            print(
+                f"  [{mark}] {payload['server']}.{payload['tool']}: {payload['summary']}",
+                file=sys.stderr,
+            )
+        elif kind == "phase":
+            print(f"- {payload['name']}", file=sys.stderr)
+
+    print(f"Investigating {', '.join(f'{s.type} {s.value}' for s in seeds)}", file=sys.stderr)
+    result = await investigate_live(seeds, create_case=create_case, progress=progress)
+    print(render_markdown(result) if output == "markdown" else result.model_dump_json(indent=2))
+    return 0
+
+
+async def show_servers() -> int:
+    from sentinelx.mcp_client import MCPConnectionManager
+
+    async with MCPConnectionManager() as manager:
+        print(
+            json.dumps(
+                {"health": manager.health(), "capabilities": manager.capabilities()}, indent=2
+            )
+        )
+        return 0 if all(s["healthy"] for s in manager.health()) else 1
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Connect to SentinelX's local mock security-data servers."
@@ -484,9 +522,30 @@ def main() -> int:
         help="query all mock data sources for one IP and look up matched users",
     )
     mode.add_argument(
+        "--investigate",
+        metavar="TEXT",
+        help="run the deterministic investigation on the indicators found in TEXT",
+    )
+    mode.add_argument(
+        "--servers",
+        action="store_true",
+        help="connect to every MCP server and show its health and capabilities",
+    )
+    mode.add_argument(
         "--agent",
         metavar="REQUEST",
         help="use the local Ollama model to plan a bounded investigation",
+    )
+    parser.add_argument(
+        "--create-case",
+        action="store_true",
+        help="with --investigate: open an incident case for a suspicious or malicious verdict",
+    )
+    parser.add_argument(
+        "--format",
+        choices=("markdown", "json"),
+        default="markdown",
+        help="with --investigate: report format (default markdown)",
     )
     parser.add_argument("--ip", help="IP address for a lookup tool")
     parser.add_argument("--username", help="username for lookup_user_endpoint")
@@ -497,10 +556,19 @@ def main() -> int:
     )
     args = parser.parse_args()
 
+    if (args.create_case or args.format != "markdown") and args.investigate is None:
+        parser.error("--create-case and --format only work with --investigate.")
+
     if args.list_tools:
         if args.ip is not None or args.username is not None:
             parser.error("--ip and --username can only be used with --tool.")
         return asyncio.run(run_host(list_tools=True, tool_name=None, arguments={}))
+
+    if args.investigate is not None:
+        return asyncio.run(run_investigate(args.investigate, args.create_case, args.format))
+
+    if args.servers:
+        return asyncio.run(show_servers())
 
     if args.detect:
         if args.ip is not None or args.username is not None:
