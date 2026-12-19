@@ -216,6 +216,38 @@ uv run --locked sentinelx --detect
 See [docs/detections.md](docs/detections.md) for how the thresholds and time
 windows were chosen and which false positives to expect on real data.
 
+## Run the backend API
+
+The FastAPI backend stores alerts and incidents in PostgreSQL (or a local
+SQLite file when `SENTINELX_DATABASE_URL` is not set) and serves the
+dashboard. Start PostgreSQL in Docker, then create the tables and run the API:
+
+```shell
+docker compose up -d postgres
+```
+
+macOS or Linux:
+
+```bash
+export SENTINELX_DATABASE_URL="postgresql+psycopg://sentinelx:sentinelx@localhost:5432/sentinelx"
+```
+
+PowerShell:
+
+```powershell
+$env:SENTINELX_DATABASE_URL = "postgresql+psycopg://sentinelx:sentinelx@localhost:5432/sentinelx"
+```
+
+```shell
+uv run --locked python -m sentinelx.backend migrate
+uv run --locked python -m sentinelx.backend serve
+```
+
+Interactive docs are at `http://127.0.0.1:8000/docs`. The API contract is
+committed at [docs/api/openapi.json](docs/api/openapi.json); see
+[docs/learning-notes/backend-1-api-and-database.md](docs/learning-notes/backend-1-api-and-database.md)
+for how the backend works.
+
 ## MCP building blocks
 
 - **Tools** perform an operation, such as counting events or filtering by IP.
