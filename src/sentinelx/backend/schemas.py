@@ -18,10 +18,14 @@ from pydantic import (
     model_validator,
 )
 
+from sentinelx.investigation import models as engine_models
+from sentinelx.investigation.iocs import extract
+
 Severity = Literal["low", "medium", "high", "critical"]
 AlertStatus = Literal["new", "triaged", "closed"]
 IncidentStatus = Literal["open", "investigating", "contained", "resolved", "closed"]
-InvestigationMode = Literal["playbook", "agent"]
+InvestigationMode = Literal["engine", "agent"]
+Verdict = Literal["benign", "suspicious", "malicious", "inconclusive"]
 InvestigationStatus = Literal["queued", "running", "completed", "failed"]
 Confidence = Literal["observed", "derived", "external", "hypothesis"]
 StepKind = Literal["status", "tool_call", "denied", "error"]
@@ -143,6 +147,7 @@ class IncidentSummary(ORMModel):
     title: str
     severity: Severity
     status: IncidentStatus
+    case_ref: str | None
     created_at: datetime
     updated_at: datetime
     alert_count: int
@@ -154,6 +159,7 @@ class IncidentRead(ORMModel):
     description: str
     severity: Severity
     status: IncidentStatus
+    case_ref: str | None
     created_at: datetime
     updated_at: datetime
     alerts: list[AlertRead]
@@ -169,7 +175,7 @@ class IncidentPage(BaseModel):
 
 # --- Timeline ---------------------------------------------------------------
 
-TimelineKind = Literal["alert", "note", "investigation", "evidence"]
+TimelineKind = Literal["alert", "note", "investigation", "evidence", "event"]
 
 
 class TimelineEntry(BaseModel):
@@ -193,25 +199,62 @@ class Timeline(BaseModel):
 class InvestigationCreate(BaseModel):
     """Start an investigation.
 
-    `playbook` mode runs a fixed, deterministic sequence of read-only tools and
-    needs no AI model. `agent` mode lets the local LangGraph agent choose tools
-    and needs Ollama running. Give a target IP or user (playbook), or a
-    natural-language request (agent), or both.
+    `engine` mode (the default) runs SentinelX's deterministic investigation
+    engine: no AI model, same input gives the same result. `agent` mode lets
+    the local LangGraph agent choose tools and needs Ollama running. Give a
+    target IP or user, or a request whose text contains indicators (IPs,
+    users, hosts, domains, hashes, CVEs), or both. `playbook` is accepted as
+    an old name for `engine`.
     """
 
-    mode: InvestigationMode = "playbook"
+    mode: InvestigationMode = "engine"
     request: str = Field(default="", max_length=2000)
     target_ip: IPvAnyAddress | None = None
     target_user: str | None = Field(default=None, min_length=1, max_length=100)
     incident_id: int | None = None
+    open_case: bool = Field(
+        default=False,
+        description="Engine mode: file a case in the incident response store when the "
+        "verdict is suspicious or malicious.",
+    )
+
+    @field_validator("mode", mode="before")
+    @classmethod
+    def accept_old_mode_name(cls, value: Any) -> Any:
+        return "engine" if value == "playbook" else value
 
     @model_validator(mode="after")
     def require_target(self) -> "InvestigationCreate":
-        if self.mode == "playbook" and self.target_ip is None and self.target_user is None:
-            raise ValueError("playbook mode needs target_ip or target_user")
-        if self.mode == "agent" and not (self.request.strip() or self.target_ip):
-            raise ValueError("agent mode needs a request or a target_ip")
+        has_target = self.target_ip is not None or self.target_user is not None
+        if self.mode == "engine" and not has_target and not extract(self.request):
+            raise ValueError(
+                "engine mode needs target_ip, target_user, or a request naming an indicator"
+            )
+        if self.mode == "agent" and not (self.request.strip() or has_target):
+            raise ValueError("agent mode needs a request or a target")
         return self
+
+
+# The engine's own models are reused here, so the API and the engine cannot
+# disagree about their shape. Subclasses only give them clear schema names.
+class Finding(engine_models.Finding):
+    pass
+
+
+class TechniqueMapping(engine_models.TechniqueMapping):
+    pass
+
+
+class AttackTimelineEntry(engine_models.TimelineEntry):
+    pass
+
+
+class ProposedAction(engine_models.RecommendedAction):
+    pass
+
+
+class EntityRef(engine_models.Entity):
+    pass
 
 
 class InvestigationReport(BaseModel):
@@ -222,6 +265,19 @@ class InvestigationReport(BaseModel):
     limitations: list[str] = Field(default_factory=list)
     # Response actions the agent wanted; never executed, only recorded.
     pending_actions: list[dict[str, Any]] = Field(default_factory=list)
+    # Filled by the engine runner (empty for the agent runner).
+    verdict: Verdict | None = None
+    severity: Severity | None = None
+    score: int | None = None
+    severity_rationale: list[str] = Field(default_factory=list)
+    entities: list[EntityRef] = Field(default_factory=list)
+    findings: list[Finding] = Field(default_factory=list)
+    techniques: list[TechniqueMapping] = Field(default_factory=list)
+    timeline: list[AttackTimelineEntry] = Field(default_factory=list)
+    proposed_actions: list[ProposedAction] = Field(default_factory=list)
+    unavailable_servers: list[str] = Field(default_factory=list)
+    case_ref: str | None = None
+    tool_calls: int | None = None
 
 
 class StepRead(ORMModel):
@@ -261,6 +317,11 @@ class InvestigationSummary(ORMModel):
     request: str
     target_ip: str | None
     target_user: str | None
+    open_case: bool
+    verdict: Verdict | None
+    severity: Severity | None
+    score: int | None
+    case_ref: str | None
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None

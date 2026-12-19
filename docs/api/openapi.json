@@ -296,6 +296,161 @@
         "title": "AlertUpdate",
         "type": "object"
       },
+      "AttackTimelineEntry": {
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "evidence_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Id"
+          },
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host"
+          },
+          "record_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Record Ids",
+            "type": "array"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
+          },
+          "source": {
+            "enum": [
+              "auth",
+              "endpoint",
+              "network",
+              "threat_intel",
+              "case"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "technique": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Technique"
+          },
+          "timestamp": {
+            "title": "Timestamp",
+            "type": "string"
+          }
+        },
+        "required": [
+          "timestamp",
+          "source",
+          "description"
+        ],
+        "title": "AttackTimelineEntry",
+        "type": "object"
+      },
+      "Entity": {
+        "properties": {
+          "type": {
+            "enum": [
+              "ip",
+              "user",
+              "host",
+              "domain",
+              "sha256",
+              "cve"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "value"
+        ],
+        "title": "Entity",
+        "type": "object"
+      },
+      "EntityRef": {
+        "properties": {
+          "type": {
+            "enum": [
+              "ip",
+              "user",
+              "host",
+              "domain",
+              "sha256",
+              "cve"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "value"
+        ],
+        "title": "EntityRef",
+        "type": "object"
+      },
       "EvidenceRead": {
         "properties": {
           "collected_at": {
@@ -392,6 +547,100 @@
           "limitations"
         ],
         "title": "EvidenceRead",
+        "type": "object"
+      },
+      "Finding": {
+        "properties": {
+          "benign_context": {
+            "default": false,
+            "title": "Benign Context",
+            "type": "boolean"
+          },
+          "confidence": {
+            "enum": [
+              "observed",
+              "derived",
+              "external",
+              "hypothesis"
+            ],
+            "title": "Confidence",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "entities": {
+            "items": {
+              "$ref": "#/components/schemas/Entity"
+            },
+            "title": "Entities",
+            "type": "array"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Ids",
+            "type": "array"
+          },
+          "first_seen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Seen"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_seen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen"
+          },
+          "points": {
+            "title": "Points",
+            "type": "integer"
+          },
+          "record_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Record Ids",
+            "type": "array"
+          },
+          "techniques": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Techniques",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "detail",
+          "confidence",
+          "points"
+        ],
+        "title": "Finding",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -539,6 +788,17 @@
             "title": "Alerts",
             "type": "array"
           },
+          "case_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Ref"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -596,6 +856,7 @@
           "description",
           "severity",
           "status",
+          "case_ref",
           "created_at",
           "updated_at",
           "alerts",
@@ -609,6 +870,17 @@
           "alert_count": {
             "title": "Alert Count",
             "type": "integer"
+          },
+          "case_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Ref"
           },
           "created_at": {
             "format": "date-time",
@@ -655,6 +927,7 @@
           "title",
           "severity",
           "status",
+          "case_ref",
           "created_at",
           "updated_at",
           "alert_count"
@@ -728,7 +1001,7 @@
         "type": "object"
       },
       "InvestigationCreate": {
-        "description": "Start an investigation.\n\n`playbook` mode runs a fixed, deterministic sequence of read-only tools and\nneeds no AI model. `agent` mode lets the local LangGraph agent choose tools\nand needs Ollama running. Give a target IP or user (playbook), or a\nnatural-language request (agent), or both.",
+        "description": "Start an investigation.\n\n`engine` mode (the default) runs SentinelX's deterministic investigation\nengine: no AI model, same input gives the same result. `agent` mode lets\nthe local LangGraph agent choose tools and needs Ollama running. Give a\ntarget IP or user, or a request whose text contains indicators (IPs,\nusers, hosts, domains, hashes, CVEs), or both. `playbook` is accepted as\nan old name for `engine`.",
         "properties": {
           "incident_id": {
             "anyOf": [
@@ -742,13 +1015,19 @@
             "title": "Incident Id"
           },
           "mode": {
-            "default": "playbook",
+            "default": "engine",
             "enum": [
-              "playbook",
+              "engine",
               "agent"
             ],
             "title": "Mode",
             "type": "string"
+          },
+          "open_case": {
+            "default": false,
+            "description": "Engine mode: file a case in the incident response store when the verdict is suspicious or malicious.",
+            "title": "Open Case",
+            "type": "boolean"
           },
           "request": {
             "default": "",
@@ -818,6 +1097,17 @@
       },
       "InvestigationRead": {
         "properties": {
+          "case_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Ref"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -870,11 +1160,15 @@
           },
           "mode": {
             "enum": [
-              "playbook",
+              "engine",
               "agent"
             ],
             "title": "Mode",
             "type": "string"
+          },
+          "open_case": {
+            "title": "Open Case",
+            "type": "boolean"
           },
           "report": {
             "anyOf": [
@@ -889,6 +1183,34 @@
           "request": {
             "title": "Request",
             "type": "string"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "critical"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
           },
           "started_at": {
             "anyOf": [
@@ -940,6 +1262,23 @@
               }
             ],
             "title": "Target User"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "enum": [
+                  "benign",
+                  "suspicious",
+                  "malicious",
+                  "inconclusive"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict"
           }
         },
         "required": [
@@ -950,6 +1289,11 @@
           "request",
           "target_ip",
           "target_user",
+          "open_case",
+          "verdict",
+          "severity",
+          "score",
+          "case_ref",
           "created_at",
           "started_at",
           "finished_at",
@@ -963,11 +1307,36 @@
       },
       "InvestigationReport": {
         "properties": {
+          "case_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Ref"
+          },
+          "entities": {
+            "items": {
+              "$ref": "#/components/schemas/EntityRef"
+            },
+            "title": "Entities",
+            "type": "array"
+          },
           "facts": {
             "items": {
               "type": "string"
             },
             "title": "Facts",
+            "type": "array"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "title": "Findings",
             "type": "array"
           },
           "hypotheses": {
@@ -992,6 +1361,13 @@
             "title": "Pending Actions",
             "type": "array"
           },
+          "proposed_actions": {
+            "items": {
+              "$ref": "#/components/schemas/ProposedAction"
+            },
+            "title": "Proposed Actions",
+            "type": "array"
+          },
           "recommended_actions": {
             "items": {
               "type": "string"
@@ -999,9 +1375,93 @@
             "title": "Recommended Actions",
             "type": "array"
           },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "critical"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
+          },
+          "severity_rationale": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Severity Rationale",
+            "type": "array"
+          },
           "summary": {
             "title": "Summary",
             "type": "string"
+          },
+          "techniques": {
+            "items": {
+              "$ref": "#/components/schemas/TechniqueMapping"
+            },
+            "title": "Techniques",
+            "type": "array"
+          },
+          "timeline": {
+            "items": {
+              "$ref": "#/components/schemas/AttackTimelineEntry"
+            },
+            "title": "Timeline",
+            "type": "array"
+          },
+          "tool_calls": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool Calls"
+          },
+          "unavailable_servers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unavailable Servers",
+            "type": "array"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "enum": [
+                  "benign",
+                  "suspicious",
+                  "malicious",
+                  "inconclusive"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict"
           }
         },
         "required": [
@@ -1015,6 +1475,17 @@
       },
       "InvestigationSummary": {
         "properties": {
+          "case_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Ref"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -1060,15 +1531,47 @@
           },
           "mode": {
             "enum": [
-              "playbook",
+              "engine",
               "agent"
             ],
             "title": "Mode",
             "type": "string"
           },
+          "open_case": {
+            "title": "Open Case",
+            "type": "boolean"
+          },
           "request": {
             "title": "Request",
             "type": "string"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "critical"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
           },
           "started_at": {
             "anyOf": [
@@ -1113,6 +1616,23 @@
               }
             ],
             "title": "Target User"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "enum": [
+                  "benign",
+                  "suspicious",
+                  "malicious",
+                  "inconclusive"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict"
           }
         },
         "required": [
@@ -1123,6 +1643,11 @@
           "request",
           "target_ip",
           "target_user",
+          "open_case",
+          "verdict",
+          "severity",
+          "score",
+          "case_ref",
           "created_at",
           "started_at",
           "finished_at",
@@ -1184,6 +1709,34 @@
           "data"
         ],
         "title": "NoteRead",
+        "type": "object"
+      },
+      "ProposedAction": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "justification": {
+            "title": "Justification",
+            "type": "string"
+          },
+          "requires_approval": {
+            "default": true,
+            "title": "Requires Approval",
+            "type": "boolean"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "target",
+          "justification"
+        ],
+        "title": "ProposedAction",
         "type": "object"
       },
       "StepRead": {
@@ -1304,6 +1857,36 @@
         "title": "Technique",
         "type": "object"
       },
+      "TechniqueMapping": {
+        "properties": {
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Ids",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "tactic": {
+            "title": "Tactic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "tactic"
+        ],
+        "title": "TechniqueMapping",
+        "type": "object"
+      },
       "Timeline": {
         "properties": {
           "entries": {
@@ -1337,7 +1920,8 @@
               "alert",
               "note",
               "investigation",
-              "evidence"
+              "evidence",
+              "event"
             ],
             "title": "Kind",
             "type": "string"
