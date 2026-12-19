@@ -9,7 +9,9 @@
  * came from a stranger, exactly like an API endpoint would.
  */
 
+import { isIP } from "node:net";
 import { refresh, revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { getApi } from "@/lib/api";
 import { ALERT_STATUSES, INCIDENT_STATUSES, SEVERITIES } from "@/lib/api/types";
 
@@ -74,4 +76,50 @@ export async function addIncidentNote(
   }
   refreshScreens();
   return { error: null, ok: true };
+}
+
+export type StartInvestigationState = { error: string | null };
+
+/**
+ * Start an investigation from the form on /investigations/new, then open its
+ * page. Every field is checked here, the same way the backend checks it,
+ * so the analyst gets a clear message instead of a failed request.
+ */
+export async function startInvestigation(
+  _previous: StartInvestigationState,
+  formData: FormData,
+): Promise<StartInvestigationState> {
+  const request = String(formData.get("request") ?? "").trim();
+  const targetIp = String(formData.get("target_ip") ?? "").trim();
+  const targetUser = String(formData.get("target_user") ?? "").trim();
+  const incidentRaw = String(formData.get("incident_id") ?? "").trim();
+  const mode = formData.get("mode") === "agent" ? "agent" : "engine";
+
+  if (!request && !targetIp && !targetUser) {
+    return { error: "Give a target IP, a username, or describe what to investigate." };
+  }
+  if (request.length > 2000) return { error: "The request can be at most 2000 characters." };
+  if (targetIp && !isIP(targetIp)) return { error: `"${targetIp}" is not a valid IP address.` };
+  if (targetUser && !/^[A-Za-z0-9._@$-]{1,100}$/.test(targetUser)) {
+    return { error: "Usernames can contain letters, digits and . _ @ $ - (up to 100)." };
+  }
+  if (incidentRaw && !/^\d{1,9}$/.test(incidentRaw)) return { error: "The incident number is not valid." };
+
+  let id: number;
+  try {
+    const api = await getApi();
+    const investigation = await api.startInvestigation({
+      mode,
+      request,
+      target_ip: targetIp || null,
+      target_user: targetUser || null,
+      incident_id: incidentRaw ? Number(incidentRaw) : null,
+      open_case: formData.get("open_case") === "on",
+    });
+    id = investigation.id;
+  } catch (error) {
+    return { error: `The investigation could not be started: ${(error as Error).message}` };
+  }
+  revalidatePath("/investigations");
+  redirect(`/investigations/${id}`); // throws, so it must sit outside the try block
 }

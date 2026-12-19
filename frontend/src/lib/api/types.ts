@@ -90,3 +90,39 @@ export interface IncidentListResponse {
 /** Readable references: alert 1007 shows as ALR-1007, incident 2001 as INC-2001. */
 export const alertRef = (id: number) => `ALR-${id}`;
 export const incidentRef = (id: number) => `INC-${id}`;
+
+export type Investigation = Schemas["InvestigationRead"];
+export type InvestigationSummary = Schemas["InvestigationSummary"];
+export type InvestigationCreate = Schemas["InvestigationCreate"];
+export type InvestigationReport = Schemas["InvestigationReport"];
+export type Step = Schemas["StepRead"];
+export type Evidence = Schemas["EvidenceRead"];
+export type Finding = Schemas["Finding"];
+export type ProposedAction = Schemas["ProposedAction"];
+export type AttackTimelineEntry = Schemas["AttackTimelineEntry"];
+
+export type InvestigationStatus = Investigation["status"];
+export type InvestigationMode = Investigation["mode"];
+export type Verdict = NonNullable<Investigation["verdict"]>;
+/** How an evidence item or finding is known: seen in data, worked out, from an outside source, or a guess. */
+export type Confidence = Evidence["confidence"];
+
+export const INVESTIGATION_STATUSES = allOf<InvestigationStatus>()(["queued", "running", "completed", "failed"]);
+export const CONFIDENCE_LEVELS = allOf<Confidence>()(["observed", "derived", "external", "hypothesis"]);
+export const VERDICTS = allOf<Verdict>()(["malicious", "suspicious", "inconclusive", "benign"]);
+
+/** Statuses after which an investigation never changes again. */
+export const isFinished = (status: InvestigationStatus) => status === "completed" || status === "failed";
+
+export interface InvestigationQuery {
+  status?: InvestigationStatus[];
+  incidentId?: number;
+}
+
+export interface InvestigationListResponse {
+  items: InvestigationSummary[];
+  total: number;
+  asOf: string;
+}
+
+export const investigationRef = (id: number) => `INV-${id}`;
