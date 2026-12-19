@@ -85,7 +85,7 @@ def _bursts(events: list[dict], window: timedelta, qualifies) -> list[list[dict]
 
     bursts: list[list[dict]] = []
     last_time = None
-    for event, when, is_marked in zip(events, times, marked):
+    for event, when, is_marked in zip(events, times, marked, strict=True):
         if not is_marked:
             continue
         if bursts and when - last_time <= window:
