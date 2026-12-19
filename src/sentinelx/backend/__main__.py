@@ -4,6 +4,7 @@ From the project folder:
   uv run --locked python -m sentinelx.backend migrate     # create or upgrade tables
   uv run --locked python -m sentinelx.backend serve       # start the API on :8000
   uv run --locked python -m sentinelx.backend openapi     # rewrite docs/api/openapi.json
+  uv run --locked python -m sentinelx.backend create-key --name enrique --role admin
 """
 
 import argparse
@@ -33,6 +34,9 @@ def main(argv: list[str] | None = None) -> int:
     serve.add_argument("--port", type=int, default=8000)
     serve.add_argument("--reload", action="store_true")
     sub.add_parser("openapi", help="write the OpenAPI contract to docs/api/openapi.json")
+    key = sub.add_parser("create-key", help="create an API key and print it once")
+    key.add_argument("--name", required=True)
+    key.add_argument("--role", choices=("viewer", "analyst", "admin"), default="analyst")
     args = parser.parse_args(argv)
 
     if args.command == "migrate":
@@ -51,6 +55,19 @@ def main(argv: list[str] | None = None) -> int:
             port=args.port,
             reload=args.reload,
         )
+        return 0
+    if args.command == "create-key":
+        from sentinelx.backend.auth import create_api_key
+        from sentinelx.backend.db import make_engine, make_session_factory
+
+        engine = make_engine(get_settings().database_url)
+        with make_session_factory(engine)() as session:
+            row, secret = create_api_key(session, args.name, args.role)
+        engine.dispose()
+        print(
+            f"Created {row.role} key {row.id} for {row.name}. Store it now; it is not shown again:"
+        )
+        print(secret)
         return 0
     if args.command == "openapi":
         OPENAPI_FILE.parent.mkdir(parents=True, exist_ok=True)

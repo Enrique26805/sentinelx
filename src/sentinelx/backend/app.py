@@ -11,7 +11,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from sentinelx.backend.api import alerts, health, incidents, investigations
+from sentinelx.backend.api import access, alerts, cases, health, incidents, investigations
 from sentinelx.backend.config import Settings, get_settings
 from sentinelx.backend.db import make_engine, make_session_factory
 from sentinelx.backend.investigations import DEFAULT_RUNNERS, Runner, mark_interrupted
@@ -66,6 +66,6 @@ def create_app(
     async def conflict(_: Request, error: ConflictError) -> JSONResponse:
         return JSONResponse(status_code=status.HTTP_409_CONFLICT, content={"detail": str(error)})
 
-    for module in (health, alerts, incidents, investigations):
+    for module in (health, access, alerts, incidents, investigations, cases):
         app.include_router(module.router, prefix=API_PREFIX)
     return app

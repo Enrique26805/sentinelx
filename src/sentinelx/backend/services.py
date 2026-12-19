@@ -280,9 +280,11 @@ def link_alerts(session: Session, incident_id: int, alert_ids: list[int]) -> Inc
     return incident
 
 
-def add_note(session: Session, incident_id: int, message: str) -> IncidentNote:
+def add_note(
+    session: Session, incident_id: int, message: str, author: str = "analyst"
+) -> IncidentNote:
     incident = get_incident(session, incident_id)
-    note = IncidentNote(incident=incident, kind="comment", message=message)
+    note = IncidentNote(incident=incident, kind="comment", message=message, data={"author": author})
     session.add(note)
     session.commit()
     return note
