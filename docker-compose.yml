@@ -1,9 +1,17 @@
-# Local services for SentinelX. Everything runs on your own machine.
+# SentinelX on your own machine: database, vector store, API and dashboard.
 #
-#   docker compose up -d postgres     # start PostgreSQL in the background
-#   docker compose down               # stop it (data stays in the volume)
+#   docker compose up -d --build          # build and start everything
+#   open http://localhost:3000            # the dashboard
+#   docker compose logs -f backend        # follow the API's log
+#   docker compose down                   # stop (data stays in the volumes)
+#   docker compose down -v                # stop and delete all data
 #
-# The password below is for a local, synthetic-data lab only.
+# Optional local language model for the agent's LLM planner:
+#   docker compose --profile llm up -d
+#   docker compose exec ollama ollama pull qwen2.5:3b
+#
+# Every port is bound to 127.0.0.1, so nothing is reachable from other
+# computers. The passwords below are for a local, synthetic-data lab only.
 services:
   postgres:
     image: postgres:16-alpine
@@ -21,5 +29,54 @@ services:
       timeout: 3s
       retries: 10
 
+  qdrant:
+    image: qdrant/qdrant:v1.12.4
+    ports:
+      - "127.0.0.1:6333:6333"
+    volumes:
+      - qdrant-data:/qdrant/storage
+
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    environment:
+      SENTINELX_DATABASE_URL: postgresql+psycopg://sentinelx:sentinelx@postgres:5432/sentinelx
+      SENTINELX_QDRANT_URL: http://qdrant:6333
+      SENTINELX_CORS_ORIGINS: http://localhost:3000
+      # Used only by the agent's LLM planner (profile "llm").
+      OLLAMA_HOST: http://ollama:11434
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - sentinelx-data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+
+  frontend:
+    build:
+      context: frontend
+    environment:
+      SENTINELX_API_URL: http://backend:8000
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  ollama:
+    image: ollama/ollama
+    profiles: ["llm"]
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ollama-models:/root/.ollama
+
 volumes:
   postgres-data:
+  qdrant-data:
+  sentinelx-data:
+  ollama-models:

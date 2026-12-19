@@ -87,3 +87,19 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  compose-smoke:
+    name: Full stack in Docker Compose
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build and start every service
+        run: docker compose up -d --build --wait --wait-timeout 300
+      - name: Smoke-test the running stack
+        run: python3 scripts/smoke_test.py
+      - name: Show logs if something failed
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v

@@ -7,12 +7,16 @@ is the alternative for servers running elsewhere; adding one means adding an
 entry with transport="http" and a URL.
 """
 
+import os
 import sys
 from dataclasses import dataclass, field
 
 from mcp.client.stdio import get_default_environment
 
 from sentinelx.config import data_dir
+
+# Non-secret settings a server may need: where Qdrant runs, which embeddings to use.
+PASSED_THROUGH = ("SENTINELX_QDRANT_URL", "SENTINELX_EMBEDDINGS")
 
 
 @dataclass(frozen=True)
@@ -36,9 +40,16 @@ class ServerSpec:
         return sys.executable, ["-m", self.module]
 
     def child_env(self) -> dict[str, str]:
-        """A minimal environment for the server process."""
+        """A minimal environment for the server process.
+
+        Only non-secret SentinelX settings pass through. The database URL and
+        any API keys the host holds stay out of the servers (least privilege).
+        """
         env = get_default_environment()
         env["SENTINELX_DATA_DIR"] = str(data_dir())
+        for name in PASSED_THROUGH:
+            if os.environ.get(name):
+                env[name] = os.environ[name]
         env.update(self.env)
         return env
 

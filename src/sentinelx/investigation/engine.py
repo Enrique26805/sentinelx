@@ -40,6 +40,7 @@ from sentinelx.investigation.models import (
     Finding,
     InvestigationResult,
     RecommendedAction,
+    Reference,
     TechniqueMapping,
     TimelineEntry,
     utc_now,
@@ -56,6 +57,8 @@ OFFICE_HOURS_UTC = (3.0, 13.5)  # about 08:30 to 19:00 in India
 GATEWAYS = {"vpn-gw-01"}
 EDR_POINTS = {"critical": 35, "high": 20, "medium": 10, "low": 3}
 EDR_POINTS_CAP = 60
+ANOMALY_POINTS_CAP = 10
+MAX_REFERENCES = 6
 # Which tool argument names hold which kind of indicator.
 ARGUMENT_ENTITIES = {
     "ip": "ip",
@@ -205,6 +208,8 @@ class Investigator:
         await self._emit("phase", {"name": "analyse"})
         self.analyse()
         result = self.conclude([s for s in seeds], started)
+        await self._emit("phase", {"name": "references"})
+        result.references = await retrieve_references(self._call, result)
         await self._emit(
             "concluded",
             {"verdict": result.verdict, "severity": result.severity, "score": result.score},
@@ -303,6 +308,7 @@ class Investigator:
         ev = await self.run_tool("get_network_activity_by_ip", {"ip": ip})
         if ev and ev.success and ev.data.get("found"):
             self._pivot_peers(ip, ev.data["activity"], nxt)
+        await self.run_tool("score_ip_activity", {"ip": ip})
         if internal:
             await self.run_tool("list_approved_changes", {"source_ip": ip})
 
@@ -409,7 +415,10 @@ class Investigator:
                     ),
                     detail=alert["summary"] + ".",
                     confidence="derived",
-                    points=50 if compromised else 30,
+                    # A spray across many accounts is not a user's typo pattern, so
+                    # it scores as an attack even when it failed. Repeated failures on
+                    # one account can be a stale saved password, so they score lower.
+                    points=50 if compromised else 40 if alert["rule"] == "password_spray" else 30,
                     techniques=[t["id"] for t in alert["techniques"]],
                     evidence_ids=[ev.id],
                     entities=[Entity(type="ip", value=alert["src_ip"])]
@@ -418,6 +427,25 @@ class Investigator:
                     last_seen=alert["last_seen"],
                     record_ids=alert["event_ids"],
                 )
+
+        # 1b. Guesses at accounts that do not exist: employees know their usernames.
+        for ev in by_tool.get("get_detection_alerts", []):
+            for alert in ev.data.get("alerts", []):
+                unknown = alert.get("details", {}).get("failure_reasons", {}).get("unknown_user", 0)
+                if unknown >= 2 and self._in_scope(alert["src_ip"]):
+                    self._finding(
+                        title="Login attempts on accounts that do not exist",
+                        detail=(
+                            f"{unknown} of the attempts from {alert['src_ip']} used usernames "
+                            "that do not exist, which suggests a guessed username list."
+                        ),
+                        confidence="derived",
+                        points=10,
+                        evidence_ids=[ev.id],
+                        entities=[Entity(type="ip", value=alert["src_ip"])],
+                        first_seen=alert["first_seen"],
+                        last_seen=alert["last_seen"],
+                    )
 
         # 2. Threat intelligence verdicts.
         for tool in ("lookup_ip_reputation", "check_domain_reputation", "lookup_file_hash"):
@@ -707,6 +735,37 @@ class Investigator:
                             record_ids=f.record_ids + [change["event_id"]],
                         )
 
+        # 7c. Model predictions from the anomaly detector. An anomaly is a
+        # reason to look, not proof: the model also flags the harmless scan and
+        # the travelling employee, so predictions carry few points.
+        prediction_points = 0
+        for ev in by_tool.get("score_ip_activity", []):
+            unusual = [w for w in ev.data.get("windows", []) if w.get("is_anomaly")]
+            if not unusual:
+                continue
+            top = max(unusual, key=lambda w: w["anomaly_score"])
+            reasons = ", ".join(
+                f"{f['description']} ({f['value']:g} vs usual {f['baseline_median']:g})"
+                for f in top.get("top_features", [])[:3]
+            )
+            points = min(5, max(0, ANOMALY_POINTS_CAP - prediction_points))
+            prediction_points += points
+            self._finding(
+                title="Model prediction: unusual activity",
+                detail=(
+                    f"The anomaly model scored {ev.data['ip']} at {top['anomaly_score']:.2f} "
+                    f"(threshold {ev.data.get('threshold')}) for {top['window_start']}: {reasons}. "
+                    "A prediction to investigate, not proof of an attack."
+                ),
+                confidence="hypothesis",
+                points=points,
+                evidence_ids=[ev.id],
+                entities=[Entity(type="ip", value=ev.data["ip"])],
+                first_seen=top["window_start"],
+                last_seen=top["window_end"],
+                record_ids=top.get("event_ids", [])[:20],
+            )
+
         # 8. Instruction-like text in attacker-controlled fields.
         injected: dict[str, list[str]] = {}
         for ev in ok:
@@ -933,6 +992,48 @@ class Investigator:
         return " ".join(parts)
 
 
+async def retrieve_references(call: ToolCaller, result: InvestigationResult) -> list[Reference]:
+    """Fetch cited background reading for the techniques and the main finding.
+
+    These are separate from evidence on purpose: a runbook says what brute
+    force usually looks like, not what happened here. Failures are ignored,
+    because references are helpful, not required.
+    """
+    if result.verdict == "benign" and not result.techniques:
+        return []
+    queries: list[dict[str, Any]] = []
+    top = [f for f in sorted(result.findings, key=lambda f: -f.points) if f.points > 0][:1]
+    if top:  # what to do next comes first
+        queries.append({"query": top[0].title, "source_type": "runbook", "limit": 2})
+    queries += [{"query": t.name, "technique": t.id, "limit": 2} for t in result.techniques[:3]]
+    references: dict[str, Reference] = {}
+    for arguments in queries:
+        try:
+            raw = await call("search_knowledge", arguments)
+        except Exception:  # noqa: BLE001 - optional enrichment
+            continue
+        if not raw.get("success"):
+            continue
+        for item in (raw.get("result") or {}).get("results", []):
+            cite = item.get("citation") or {}
+            key = cite.get("chunk_id") or cite.get("doc_id")
+            if not key or key in references:
+                continue
+            references[key] = Reference(
+                doc_id=cite.get("doc_id", "unknown"),
+                title=cite.get("title", "untitled"),
+                section=cite.get("section"),
+                source_type=cite.get("source_type", "unknown"),
+                path=cite.get("path"),
+                url=cite.get("url"),
+                text=str(item.get("text", ""))[:600],
+                techniques=item.get("techniques", []),
+                query=arguments["query"],
+                score=item.get("score"),
+            )
+    return list(references.values())[:MAX_REFERENCES]
+
+
 # ----- helpers -------------------------------------------------------------
 
 
@@ -1127,6 +1228,13 @@ def summarise(ev: Evidence) -> str:
     if t in ("detect_beaconing", "detect_port_scan"):
         kind = t.removeprefix("detect_").replace("_", " ")
         return f"{d.get('count', 0)} {kind} finding(s) company-wide."
+    if t == "score_ip_activity":
+        return (
+            f"Anomaly model: {d.get('anomalous_windows', 0)} unusual hour(s) for {d.get('ip')}"
+            f" (max score {d.get('max_anomaly_score')})."
+        )
+    if t == "search_knowledge":
+        return f"{d.get('count', 0)} knowledge passage(s) for {d.get('query')!r}."
     if t == "list_approved_changes":
         return f"{d.get('count', 0)} approved change(s) match."
     if t == "get_file_events":

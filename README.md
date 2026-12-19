@@ -84,6 +84,21 @@ tests generate their own copy of the lab in a temporary folder.
 - [Ollama](https://ollama.com/download) is needed only for the local
   investigation agent.
 
+## Run the whole system with Docker Compose
+
+With [Docker](https://docs.docker.com/get-docker/) installed, one command
+starts PostgreSQL, Qdrant, the API (with all seven MCP servers) and the
+dashboard:
+
+```shell
+docker compose up -d --build
+python scripts/smoke_test.py      # optional: checks the running stack end to end
+```
+
+Open http://localhost:3000. Everything binds to 127.0.0.1 and uses synthetic
+data only. See [docs/deployment.md](docs/deployment.md) for what runs where,
+the optional local LLM, everyday commands and troubleshooting.
+
 ## Development checks
 
 Run the same checks that CI runs on every push and pull request:

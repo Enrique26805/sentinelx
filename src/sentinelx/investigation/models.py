@@ -95,6 +95,21 @@ class RecommendedAction(BaseModel):
     requires_approval: bool = True
 
 
+class Reference(BaseModel):
+    """Retrieved knowledge (RAG): background reading, never evidence about this case."""
+
+    doc_id: str
+    title: str
+    section: str | None = None
+    source_type: str
+    path: str | None = None
+    url: str | None = None
+    text: str
+    techniques: list[str] = Field(default_factory=list)
+    query: str
+    score: float | None = None
+
+
 class InvestigationResult(BaseModel):
     seed: list[Entity]
     started_at: str
@@ -114,3 +129,4 @@ class InvestigationResult(BaseModel):
     tool_calls: int
     unavailable_servers: list[str] = Field(default_factory=list)
     incident_id: str | None = None
+    references: list[Reference] = Field(default_factory=list)

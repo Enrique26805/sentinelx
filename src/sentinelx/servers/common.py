@@ -12,6 +12,7 @@ from pathlib import Path
 from sentinelx.config import GENERATE_HINT
 
 _cache: dict[Path, tuple[float, list[dict]]] = {}
+_skipped: dict[Path, int] = {}
 
 MAX_LIMIT = 500  # never return more rows than this from one tool call
 
@@ -26,10 +27,28 @@ def load_jsonl(path: Path) -> list[dict]:
     cached = _cache.get(path)
     if cached and cached[0] == mtime:
         return cached[1]
-    with open(path, encoding="utf-8") as f:
-        rows = [json.loads(line) for line in f if line.strip()]
+    rows, skipped = [], 0
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                skipped += 1  # a truncated or corrupted line must not take the server down
+                continue
+            if isinstance(row, dict):
+                rows.append(row)
+            else:
+                skipped += 1
     _cache[path] = (mtime, rows)
+    _skipped[path] = skipped
     return rows
+
+
+def skipped_lines(path: Path) -> int:
+    """How many unreadable lines the last load of `path` skipped."""
+    return _skipped.get(path, 0)
 
 
 def parse_time(value: str) -> datetime:

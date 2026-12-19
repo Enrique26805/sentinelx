@@ -15,7 +15,14 @@ from pathlib import Path
 from mcp.server import MCPServer
 
 from sentinelx.config import data_path
-from sentinelx.servers.common import check_ipv4, check_limit, in_range, load_jsonl, page
+from sentinelx.servers.common import (
+    check_ipv4,
+    check_limit,
+    in_range,
+    load_jsonl,
+    page,
+    skipped_lines,
+)
 
 mcp = MCPServer("sentinelx-siem")
 
@@ -51,7 +58,11 @@ def count_events() -> dict:
     """Count all login events in the SIEM, split by outcome (success/failure)."""
     events = load_events()
     failures = sum(1 for e in events if e["outcome"] == "failure")
-    return {"total": len(events), "success": len(events) - failures, "failure": failures}
+    result = {"total": len(events), "success": len(events) - failures, "failure": failures}
+    skipped = skipped_lines(log_file())
+    if skipped:
+        result["skipped_malformed_lines"] = skipped
+    return result
 
 
 @mcp.tool()

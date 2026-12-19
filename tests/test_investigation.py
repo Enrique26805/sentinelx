@@ -99,6 +99,38 @@ class ScenarioTests(unittest.TestCase):
         self.assertNotIn("trusted scanner", report.split("## evidence")[0])
 
 
+class MlAndKnowledgeTests(unittest.TestCase):
+    def test_anomaly_scores_are_labelled_predictions_with_few_points(self) -> None:
+        r = run("ip", "203.0.113.45")
+        predictions = [f for f in r.findings if f.title.startswith("Model prediction")]
+        self.assertTrue(predictions)
+        self.assertTrue(all(f.confidence == "hypothesis" for f in predictions))
+        self.assertLessEqual(sum(f.points for f in predictions), 10)
+        self.assertIn("not proof", predictions[0].detail)
+
+    def test_anomaly_alone_does_not_convict_the_travelling_employee(self) -> None:
+        r = run("ip", "198.51.100.40")
+        self.assertTrue(any(f.title.startswith("Model prediction") for f in r.findings))
+        self.assertEqual(r.verdict, "benign")
+
+    def test_references_are_cited_and_kept_apart_from_evidence(self) -> None:
+        r = run("ip", "203.0.113.45")
+        self.assertTrue(r.references)
+        self.assertTrue(all(ref.doc_id and ref.query for ref in r.references))
+        self.assertEqual(r.references[0].source_type, "runbook")
+        self.assertFalse(any(e.tool == "search_knowledge" for e in r.evidence))
+        report = render_markdown(r)
+        self.assertIn("## References (retrieved knowledge, not evidence", report)
+
+    def test_benign_verdict_without_techniques_skips_references(self) -> None:
+        self.assertEqual(run("ip", "198.51.100.40").references, [])
+
+    def test_missing_knowledge_server_only_loses_references(self) -> None:
+        r = run("ip", "203.0.113.77", unavailable={"sentinelx-knowledge", "sentinelx-anomaly"})
+        self.assertEqual(r.verdict, "malicious")
+        self.assertEqual(r.references, [])
+
+
 class EngineSafetyTests(unittest.TestCase):
     def test_tool_budget_bounds_the_investigation(self) -> None:
         call = local_caller()

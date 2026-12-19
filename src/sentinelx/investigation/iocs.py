@@ -12,7 +12,9 @@ import re
 
 from sentinelx.investigation.models import Entity
 
-IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
+# Not preceded by a digit or "digit.", not followed by a digit or ".digit", so
+# "Investigate 203.0.113.45." still matches but "1.2.3.4.5" does not.
+IPV4 = re.compile(r"(?<!\d)(?<!\d\.)(?:\d{1,3}\.){3}\d{1,3}(?!\d)(?!\.\d)")
 SHA256 = re.compile(r"\b[a-fA-F0-9]{64}\b")
 CVE = re.compile(r"\bCVE-\d{4}-\d{4,}\b", re.I)
 DOMAIN = re.compile(r"\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}\b", re.I)

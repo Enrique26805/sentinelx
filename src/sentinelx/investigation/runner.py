@@ -56,21 +56,7 @@ async def investigate_live(
 
 def local_caller(role: str = ROLE, unavailable: set[str] | None = None) -> ToolCaller:
     """A ToolCaller that runs the server functions in-process."""
-    from sentinelx.servers import (
-        endpoint_server,
-        incident_response_server,
-        network_server,
-        siem_server,
-        threat_intel_server,
-    )
-
-    modules = {
-        "sentinelx-siem": siem_server,
-        "sentinelx-threat-intel": threat_intel_server,
-        "sentinelx-network": network_server,
-        "sentinelx-endpoint": endpoint_server,
-        "sentinelx-incident-response": incident_response_server,
-    }
+    modules = server_modules()
     policy = ToolPolicy()
     unavailable = unavailable or set()
 
@@ -93,6 +79,32 @@ def local_caller(role: str = ROLE, unavailable: set[str] | None = None) -> ToolC
         return {**base, "success": True, "result": result, "duration_ms": duration}
 
     return call
+
+
+def server_modules() -> dict:
+    """Every MCP server module, by server name, for in-process calls."""
+    from sentinelx.servers import (
+        anomaly_server,
+        endpoint_server,
+        incident_response_server,
+        knowledge_server,
+        network_server,
+        siem_server,
+        threat_intel_server,
+    )
+
+    return {
+        module.mcp.name: module
+        for module in (
+            siem_server,
+            threat_intel_server,
+            network_server,
+            endpoint_server,
+            incident_response_server,
+            anomaly_server,
+            knowledge_server,
+        )
+    }
 
 
 def lab_host_map() -> dict[str, str]:

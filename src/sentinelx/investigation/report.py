@@ -58,6 +58,17 @@ def render_markdown(result: InvestigationResult) -> str:
         lines.append(
             f"| {e.id} | {e.source_server}.{e.tool} | {_cell(args)} | {_cell(e.summary)} |"
         )
+    lines += [
+        "",
+        "## References (retrieved knowledge, not evidence about this case)",
+        "",
+    ]
+    for ref in result.references:
+        where = ref.url or ref.path or ref.doc_id
+        section = f", {ref.section}" if ref.section else ""
+        lines.append(f"- **{_cell(ref.title)}**{_cell(section)} ({ref.source_type}; `{where}`)")
+    if not result.references:
+        lines.append("- None retrieved.")
     lines += ["", "## Limitations", ""] + [f"- {item}" for item in result.limitations]
     if result.incident_id:
         lines += ["", f"Incident case: **{result.incident_id}**"]
