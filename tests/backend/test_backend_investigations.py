@@ -4,34 +4,24 @@ import asyncio
 import json
 
 import pytest
+from local_mcp import LocalGateway, agent_tools, engine_tools
 
 from sentinelx.backend import investigations
-from sentinelx.investigation.case import open_case
-from sentinelx.investigation.engine import Investigator
-from sentinelx.investigation.runner import lab_host_map, local_caller
 
 API = "/api/v1"
 ATTACKER_IP = "203.0.113.45"
 
 
-def local_investigate(unavailable=None):
-    """Same contract as investigate_live, but in-process: fast and no subprocesses."""
-
-    async def investigate(seeds, *, create_case=False, progress=None):
-        call = local_caller(unavailable=unavailable)
-        result = await Investigator(call, host_map=lab_host_map(), progress=progress).investigate(
-            seeds
-        )
-        if create_case:
-            result.incident_id = (await open_case(result, call)).get("incident_id")
-        return result
-
-    return investigate
-
-
-def engine_with(investigate):
+def engine_with(tools):
     async def runner(spec, recorder):
-        return await investigations.run_engine(spec, recorder, investigate=investigate)
+        return await investigations.run_engine(spec, recorder, tools=tools)
+
+    return runner
+
+
+def agent_with(tools):
+    async def runner(spec, recorder):
+        return await investigations.run_agent(spec, recorder, tools=tools)
 
     return runner
 
@@ -51,13 +41,14 @@ def make_client(database_url, runners):
     app = create_app(
         type(settings)(database_url=database_url, siem_dir=settings.siem_dir, cors_origins=()),
         runners=runners,
+        gateway=LocalGateway(),
     )
     return TestClient(app)
 
 
 @pytest.fixture
 def client(database_url):
-    runners = {"engine": engine_with(local_investigate()), "agent": failing_agent}
+    runners = {"engine": engine_with(engine_tools()), "agent": agent_with(agent_tools())}
     with make_client(database_url, runners) as test_client:
         yield test_client
 
@@ -131,7 +122,7 @@ def test_event_stream_replays_progress_and_ends(client):
 
 
 def test_unavailable_server_is_a_limitation_not_a_crash(database_url):
-    runners = {"engine": engine_with(local_investigate(unavailable={"sentinelx-threat-intel"}))}
+    runners = {"engine": engine_with(engine_tools(unavailable={"sentinelx-threat-intel"}))}
     with make_client(database_url, runners) as client:
         result = finished(client, target_ip=ATTACKER_IP)
     assert result["status"] == "completed"
@@ -141,12 +132,47 @@ def test_unavailable_server_is_a_limitation_not_a_crash(database_url):
     assert "sentinelx-threat-intel" not in {e["source_server"] for e in result["evidence"]}
 
 
-def test_runner_error_marks_investigation_failed(client):
-    body = finished(client, mode="agent", request="Investigate jsmith")
+def test_runner_error_marks_investigation_failed(database_url):
+    with make_client(database_url, {"agent": failing_agent}) as client:
+        body = finished(client, mode="agent", request="Investigate jsmith")
     assert body["status"] == "failed"
     assert "Ollama is not running" in body["error"]
     assert body["steps"][-1]["kind"] == "error"
     assert body["report"] is None
+
+
+def test_engine_report_cites_knowledge_separately_from_evidence(client):
+    report = finished(client, target_ip=ATTACKER_IP)["report"]
+    assert report["knowledge"], report["limitations"]
+    techniques = {t["id"] for t in report["techniques"]}
+    for passage in report["knowledge"]:
+        assert passage["kind"] == "retrieved_knowledge"
+        assert passage["for_technique"] in techniques
+        assert passage["citation"]["doc_id"]
+
+
+def test_agent_mode_with_heuristic_planner_files_approvals(client):
+    body = finished(
+        client, mode="agent", request=f"Investigate logins from {ATTACKER_IP}", open_case=True
+    )
+    assert body["status"] == "completed", body["error"]
+    assert body["mode"] == "agent" and body["planner"] == "heuristic"
+    report = body["report"]
+    agent = report["agent"]
+    assert agent["planner"] and agent["trace"] and agent["narrative"]
+    assert agent["decisions"] and set(agent["decisions"].values()) == {"pending"}
+    assert any(step["kind"] == "tool_call" for step in body["steps"])
+    assert body["evidence"] and body["case_ref"]
+
+    pending = client.get(f"{API}/approvals", params={"status": "pending"}).json()
+    mine = [a for a in pending if a["incident_id"] == body["case_ref"]]
+    assert mine and all(a["investigation_id"] == body["id"] for a in mine)
+
+
+def test_agent_mode_without_indicators_fails_clearly(client):
+    body = finished(client, mode="agent", request="Is anything wrong today?")
+    assert body["status"] == "failed"
+    assert "names no IP" in body["error"]
 
 
 def test_validation_and_request_indicators(client):
@@ -204,7 +230,7 @@ def test_interrupted_investigations_are_failed_on_startup(database_url):
 
 
 def test_engine_over_real_mcp_servers():
-    """End to end through MCP: the engine starts the real servers over stdio."""
+    """End to end through MCP: the real servers run as subprocesses over stdio."""
 
     class ListRecorder:
         def __init__(self):
@@ -224,5 +250,6 @@ def test_engine_over_real_mcp_servers():
     spec = investigations.InvestigationSpec(1, "engine", "", ATTACKER_IP, None)
     report = asyncio.run(investigations.run_engine(spec, recorder))
     assert report["verdict"] in ("suspicious", "malicious")
+    assert report["knowledge"]
     assert recorder.results and recorder.completed
     assert {i.source_server for i in recorder.completed} >= {"sentinelx-siem", "sentinelx-network"}

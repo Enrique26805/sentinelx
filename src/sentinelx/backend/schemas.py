@@ -201,8 +201,9 @@ class InvestigationCreate(BaseModel):
     """Start an investigation.
 
     `engine` mode (the default) runs SentinelX's deterministic investigation
-    engine: no AI model, same input gives the same result. `agent` mode lets
-    the local LangGraph agent choose tools and needs Ollama running. Give a
+    engine: same input, same result. `agent` mode runs the LangGraph agent,
+    whose planner picks tools step by step (`heuristic`, or `ollama` for a
+    local language model, which needs Ollama running). Give a
     target IP or user, or a request whose text contains indicators (IPs,
     users, hosts, domains, hashes, CVEs), or both. `playbook` is accepted as
     an old name for `engine`.
@@ -215,8 +216,15 @@ class InvestigationCreate(BaseModel):
     incident_id: int | None = None
     open_case: bool = Field(
         default=False,
-        description="Engine mode: file a case in the incident response store when the "
-        "verdict is suspicious or malicious.",
+        description="File a case in the incident response store (with approval requests "
+        "for proposed actions) when the verdict is suspicious or malicious.",
+    )
+    planner: Literal["heuristic", "ollama"] | None = Field(
+        default=None,
+        description="Agent mode: who picks each tool. heuristic (used when omitted) is "
+        "rule-based and needs nothing installed; ollama asks a local language model.",
+        # Keep the field optional in generated clients (no default in the schema).
+        json_schema_extra=lambda schema: schema.pop("default", None),
     )
 
     @field_validator("mode", mode="before")
@@ -279,6 +287,9 @@ class InvestigationReport(BaseModel):
     unavailable_servers: list[str] = Field(default_factory=list)
     case_ref: str | None = None
     tool_calls: int | None = None
+    # Reference material for the matched techniques: not evidence.
+    knowledge: list["RelatedKnowledge"] = Field(default_factory=list)
+    agent: "AgentDetails | None" = None
 
 
 class StepRead(ORMModel):
@@ -319,6 +330,7 @@ class InvestigationSummary(ORMModel):
     target_ip: str | None
     target_user: str | None
     open_case: bool
+    planner: str | None
     verdict: Verdict | None
     severity: Severity | None
     score: int | None
@@ -439,3 +451,139 @@ class CaseRead(CaseSummary):
     notes: list[CaseNote]
     evidence: list[dict[str, Any]]
     approvals: list[Approval]
+
+
+# --- Lookups through the MCP servers (anomalies, threat intel, knowledge) ----
+
+
+class FeatureExplanation(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    feature: str
+    description: str
+    value: float
+    baseline_median: float
+    robust_z: float
+
+
+class AnomalyWindow(BaseModel):
+    entity: str = Field(description="The source IP the hour of activity belongs to.")
+    window_start: datetime
+    window_end: datetime
+    anomaly_score: float
+    is_anomaly: bool
+    users: list[str]
+    hosts: list[str]
+    event_counts: dict[str, int]
+    top_features: list[FeatureExplanation]
+    event_ids: list[str]
+    event_ids_truncated: bool = False
+
+
+class AnomalyList(BaseModel):
+    source: str
+    simulated: bool
+    interpretation: str
+    threshold: float
+    windows_scored: int
+    anomalous_windows: int
+    windows: list[AnomalyWindow]
+    model_card: dict[str, Any] | None = None
+
+
+class IpAnomalies(BaseModel):
+    ip: str
+    source: str
+    simulated: bool
+    interpretation: str
+    threshold: float
+    found: bool
+    anomalous_windows: int
+    max_anomaly_score: float | None
+    windows: list[AnomalyWindow]
+
+
+IndicatorType = Literal["ip", "domain", "sha256", "cve"]
+
+
+class ThreatIntelResult(BaseModel):
+    """One indicator's (mock) threat-intelligence verdict, in one shape for every type."""
+
+    type: IndicatorType
+    value: str
+    found: bool
+    label: str = Field(examples=["malicious", "suspicious", "unknown", "known_exploited"])
+    confidence: int | None
+    reason: str
+    tags: list[str] = Field(default_factory=list)
+    simulated: bool
+    source: str
+    details: dict[str, Any] = Field(description="The tool's full answer, unmodified.")
+
+
+class KnowledgeCitation(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    chunk_id: str
+    doc_id: str
+    title: str
+    section: str | None = None
+    source_type: str
+    path: str | None = None
+    url: str | None = None
+
+
+class KnowledgePassage(BaseModel):
+    rank: int
+    score: float
+    kind: str = Field(description="Always retrieved_knowledge: reference material, not evidence.")
+    text: str
+    citation: KnowledgeCitation
+    techniques: list[str] = Field(default_factory=list)
+
+
+class KnowledgeSearch(BaseModel):
+    query: str
+    notice: str
+    count: int
+    results: list[KnowledgePassage]
+
+
+class McpServerHealth(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    server: str
+    description: str
+    transport: str
+    healthy: bool
+    error: str | None
+    tools: int
+    calls: int
+    failures: int
+
+
+class McpTool(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    name: str
+    server: str
+    description: str
+    permission_class: str | None = Field(
+        default=None, validation_alias="class", description="read, case or response"
+    )
+
+
+class RelatedKnowledge(KnowledgePassage):
+    for_technique: str
+
+
+class AgentDetails(BaseModel):
+    planner: str
+    narrative: str
+    narrative_source: str = Field(description="llm if the model's text passed grounding checks")
+    grounding: dict[str, Any]
+    decisions: dict[str, str] = Field(
+        description="Proposed response actions and their state; pending until a person decides."
+    )
+    finish_reason: str | None
+    trace: list[dict[str, Any]] = Field(description="Each planning step and why it was taken.")
+
+
+InvestigationReport.model_rebuild()
+InvestigationRead.model_rebuild()

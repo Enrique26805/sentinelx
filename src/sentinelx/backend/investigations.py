@@ -10,7 +10,9 @@ Two *runners* exist, and both are swappable (tests inject fakes):
            (src/sentinelx/investigation): it pivots across all five MCP
            servers, scores severity with reasons, maps ATT&CK techniques and
            builds the attack timeline. No AI model involved.
-  agent  - the local LangGraph agent picks read-only tools; needs Ollama.
+  agent  - the LangGraph agent: a planner (rule-based, or a local model via
+           Ollama) picks read-only tools step by step, then the engine's
+           scoring assesses what it found.
 
 The backend does not re-implement investigation logic: it calls the engine
 and stores its result. Tool permissions come from sentinelx.mcp_client's
@@ -18,7 +20,8 @@ policy (the engine uses the "workflow" role, the AI agent the "agent" role).
 """
 
 import os
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Protocol
@@ -72,6 +75,7 @@ class InvestigationSpec:
     target_ip: str | None
     target_user: str | None
     open_case: bool = False
+    planner: str = "heuristic"
 
 
 @dataclass
@@ -102,6 +106,7 @@ class Recorder(Protocol):
 
 
 Runner = Callable[[InvestigationSpec, Recorder], Awaitable[dict[str, Any]]]
+ToolCaller = Callable[[str, dict[str, Any]], Awaitable[dict[str, Any]]]
 # Same shape as sentinelx.investigation.investigate_live.
 Investigate = Callable[..., Awaitable[InvestigationResult]]
 
@@ -207,18 +212,90 @@ def report_from_result(result: InvestigationResult) -> dict[str, Any]:
     }
 
 
+# --- Connections to the MCP servers ----------------------------------------
+#
+# Runners get their tools from a context manager, so tests can swap the live
+# MCP servers (subprocesses over stdio) for in-process functions.
+
+
+@dataclass
+class EngineTools:
+    investigate: Investigate  # same contract as investigate_live
+    call: ToolCaller  # workflow-role tool calls, used for knowledge lookups
+
+
+@dataclass
+class AgentTools:
+    run_agent: Callable[..., Awaitable[Any]]  # same contract as run_agent_live
+    call: ToolCaller  # workflow-role tool calls, used to file cases and look up knowledge
+
+
+@asynccontextmanager
+async def live_engine_tools() -> AsyncIterator[EngineTools]:
+    from sentinelx.investigation import investigate_live
+    from sentinelx.mcp_client import MCPConnectionManager
+
+    async with MCPConnectionManager() as manager:
+
+        async def investigate(seeds, **kwargs):
+            return await investigate_live(seeds, manager=manager, **kwargs)
+
+        async def call(tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+            return (await manager.call(tool, arguments, "workflow")).to_dict()
+
+        yield EngineTools(investigate, call)
+
+
+@asynccontextmanager
+async def live_agent_tools() -> AsyncIterator[AgentTools]:
+    from sentinelx.agentic.runner import run_agent_live
+    from sentinelx.mcp_client import MCPConnectionManager
+
+    async with MCPConnectionManager() as manager:
+
+        async def run_agent(request: str, **kwargs):
+            return await run_agent_live(request, manager=manager, **kwargs)
+
+        async def call(tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+            return (await manager.call(tool, arguments, "workflow")).to_dict()
+
+        yield AgentTools(run_agent, call)
+
+
+async def related_knowledge(
+    result: InvestigationResult, call: ToolCaller, max_techniques: int = 5
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Look up reference material for each ATT&CK technique the evidence matched.
+
+    Retrieved knowledge is kept apart from evidence: it explains what a
+    technique is and how to respond, it does not prove anything happened.
+    """
+    passages: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for technique in result.techniques[:max_techniques]:
+        outcome = await call(
+            "search_knowledge",
+            {"query": f"{technique.id} {technique.name}", "technique": technique.id, "limit": 2},
+        )
+        if not outcome.get("success"):
+            return passages, [f"Knowledge base lookup failed: {outcome.get('error')}"]
+        for passage in (outcome.get("result") or {}).get("results", []):
+            chunk_id = passage.get("citation", {}).get("chunk_id")
+            if chunk_id and chunk_id not in seen:
+                seen.add(chunk_id)
+                passages.append({**passage, "for_technique": technique.id})
+    return passages, []
+
+
 # --- Runners ----------------------------------------------------------------
 
 
 async def run_engine(
     spec: InvestigationSpec,
     recorder: Recorder,
-    investigate: Investigate | None = None,
+    tools: Callable[[], Any] = live_engine_tools,
 ) -> dict[str, Any]:
-    """Run the deterministic engine over the live MCP servers and record progress."""
-    if investigate is None:
-        from sentinelx.investigation import investigate_live as investigate
-
+    """Run the deterministic engine over the MCP servers and record progress."""
     seeds = seeds_for(spec)
     if not seeds:
         raise ValueError("No indicator (IP, user, host, domain, hash or CVE) to investigate.")
@@ -237,19 +314,7 @@ async def run_engine(
             pending_arguments[payload.get("tool", "")] = payload.get("arguments") or {}
         elif kind == "evidence":
             tool = payload.get("tool", "")
-            arguments = pending_arguments.pop(tool, {})
-            recorder.tool_result(
-                EvidenceItem(
-                    source_server=payload.get("server") or "unknown",
-                    tool=tool,
-                    entity=entity_for(arguments),
-                    confidence=confidence_for(tool),
-                    summary=payload.get("summary") or "",
-                    arguments=arguments,
-                    success=bool(payload.get("success")),
-                    engine_id=payload.get("id"),
-                )
-            )
+            recorder.tool_result(_live_item(payload, pending_arguments.pop(tool, {})))
         elif kind == "concluded":
             recorder.status(
                 f"Verdict {payload.get('verdict')}, severity {payload.get('severity')} "
@@ -257,26 +322,48 @@ async def run_engine(
             )
 
     recorder.status("Connecting to the MCP servers.")
-    result = await investigate(seeds, create_case=spec.open_case, progress=progress)
+    async with tools() as connected:
+        result = await connected.investigate(seeds, create_case=spec.open_case, progress=progress)
+        recorder.status("Looking up reference material for the matched techniques.")
+        knowledge, knowledge_limits = await related_knowledge(result, connected.call)
     # The live events carry summaries only; now store full provenance and raw data.
     recorder.complete_evidence([evidence_from_engine(e) for e in result.evidence])
     if result.incident_id:
         recorder.status(f"Opened case {result.incident_id} in the incident response store.")
-    return report_from_result(result)
+    report = report_from_result(result)
+    report["knowledge"] = knowledge
+    report["limitations"] = [*knowledge_limits, *report["limitations"]]
+    return report
+
+
+def _live_item(payload: dict[str, Any], arguments: dict[str, Any]) -> EvidenceItem:
+    tool = payload.get("tool", "")
+    return EvidenceItem(
+        source_server=payload.get("server") or "unknown",
+        tool=tool,
+        entity=entity_for(arguments),
+        confidence=confidence_for(tool),
+        summary=payload.get("summary") or "",
+        arguments=arguments,
+        success=bool(payload.get("success")),
+        engine_id=payload.get("id"),
+    )
 
 
 async def run_agent(
     spec: InvestigationSpec,
     recorder: Recorder,
-    manager_factory: Callable[[], Any] | None = None,
+    tools: Callable[[], Any] = live_agent_tools,
 ) -> dict[str, Any]:
-    """Let the local LangGraph agent choose read-only tools (policy role "agent")."""
-    from sentinelx.agent import run_investigation
-    from sentinelx.investigation.engine import summarise
-    from sentinelx.investigation.models import Evidence as EngineEvidence
+    """Run the LangGraph agent (read-only "agent" role) and record its steps.
 
-    if manager_factory is None:
-        from sentinelx.mcp_client import MCPConnectionManager as manager_factory
+    The agent's planner picks each tool: `heuristic` is rule-based and needs
+    nothing installed; `ollama` asks a local language model. Proposed response
+    actions come back as pending decisions; with open_case they are filed as
+    approval requests for a person to decide in the API.
+    """
+    from sentinelx.agentic import HeuristicPlanner, LLMPlanner
+    from sentinelx.investigation.case import open_case
 
     request = spec.request.strip()
     if spec.target_ip and spec.target_ip not in request:
@@ -285,52 +372,71 @@ async def run_agent(
         request = f"{request}\nInvestigate user account {spec.target_user}.".strip()
 
     model_name = os.environ.get("SENTINELX_OLLAMA_MODEL", "qwen2.5:3b")
-    recorder.status("Connecting to the MCP servers.")
-    collected: list[EvidenceItem] = []
-    async with manager_factory() as manager:
-        recorder.status(f"Asking the local model {model_name} to plan the investigation.")
+    planner = LLMPlanner.ollama(model_name) if spec.planner == "ollama" else HeuristicPlanner()
+    pending_arguments: dict[str, dict[str, Any]] = {}
 
-        async def execute(tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
-            arguments = arguments if isinstance(arguments, dict) else {}
-            outcome = (await manager.call(tool, arguments, "agent")).to_dict()
-            engine_evidence = EngineEvidence(
-                id=f"A{len(collected) + 1:03d}",
-                source_server=outcome.get("server") or "unknown",
-                tool=tool,
-                arguments=arguments,
-                success=bool(outcome.get("success")),
-                summary="",
-                data=outcome.get("result") if outcome.get("success") else None,
-                error=outcome.get("error"),
-                duration_ms=float(outcome.get("duration_ms") or 0.0),
+    async def progress(kind: str, payload: dict[str, Any]) -> None:
+        if kind == "started":
+            names = ", ".join(f"{s['type']} {s['value']}" for s in payload.get("seeds", []))
+            recorder.status(f"Agent started ({payload.get('planner')} planner) from {names}.")
+        elif kind == "decision":
+            if payload.get("tool"):
+                pending_arguments[payload["tool"]] = payload.get("arguments") or {}
+            if payload.get("outcome") not in (None, "accepted"):
+                recorder.status(
+                    f"Planner step {payload.get('step')}: {payload.get('tool') or 'finish'} "
+                    f"({payload.get('outcome')}). {payload.get('rationale') or ''}".strip()
+                )
+        elif kind == "evidence":
+            tool = payload.get("tool", "")
+            recorder.tool_result(_live_item(payload, pending_arguments.pop(tool, {})))
+        elif kind == "assessed":
+            recorder.status(
+                f"Assessment: verdict {payload.get('verdict')}, severity "
+                f"{payload.get('severity')} (score {payload.get('score')})."
             )
-            engine_evidence.summary = summarise(engine_evidence)
-            item = evidence_from_engine(engine_evidence)
-            recorder.tool_result(item)
-            collected.append(item)
-            return outcome
+        elif kind == "concluded":
+            recorder.status(f"Narrative written ({payload.get('narrative_source')}).")
 
+    recorder.status("Connecting to the MCP servers.")
+    case: dict[str, Any] = {}
+    async with tools() as connected:
         try:
-            state = await run_investigation(
-                request, manager.tool_catalog("agent"), execute, model_name=model_name
+            run = await connected.run_agent(
+                request, planner=planner, approval_mode="defer", progress=progress
             )
         except ConnectionError as error:
             raise RuntimeError(
                 f"Could not reach Ollama ({error}). Start Ollama and run "
-                f"'ollama pull {model_name}', or use engine mode."
+                f"'ollama pull {model_name}', or use the heuristic planner."
             ) from error
-    recorder.complete_evidence(collected)
+        if run.status == "no_indicators" or run.assessment is None:
+            raise ValueError("The request names no IP, user, host, domain, hash or CVE.")
+        if spec.open_case:
+            case = await open_case(run.assessment, connected.call)
+            if case.get("incident_id"):
+                recorder.status(
+                    f"Opened case {case['incident_id']} with "
+                    f"{len(case.get('approval_requests', []))} approval request(s)."
+                )
+        knowledge, knowledge_limits = await related_knowledge(run.assessment, connected.call)
 
-    report = dict(state.get("report") or {})
-    report.setdefault("summary", "The agent finished without a summary.")
-    report.setdefault("facts", [])
-    report.setdefault("hypotheses", [])
-    report.setdefault("recommended_actions", [])
-    report["limitations"] = [
-        "Tool choices were made by a local language model; review the evidence.",
-        SYNTHETIC_LIMITATION,
-    ]
-    report["pending_actions"] = list(state.get("pending_actions") or [])
+    recorder.complete_evidence([evidence_from_engine(e) for e in run.assessment.evidence])
+    report = report_from_result(run.assessment)
+    report["case_ref"] = case.get("incident_id")
+    report["knowledge"] = knowledge
+    report["limitations"] = [*knowledge_limits, *report["limitations"]]
+    if spec.planner == "ollama":
+        report["limitations"].insert(0, "Tool choices were made by a local language model.")
+    report["agent"] = {
+        "planner": run.planner,
+        "narrative": run.narrative,
+        "narrative_source": run.narrative_source,
+        "grounding": run.grounding,
+        "decisions": run.decisions,
+        "finish_reason": run.finish_reason,
+        "trace": run.trace,
+    }
     return report
 
 
@@ -443,6 +549,7 @@ def create_investigation(session: Session, data: schemas.InvestigationCreate) ->
         target_ip=str(data.target_ip) if data.target_ip is not None else None,
         target_user=data.target_user,
         open_case=data.open_case,
+        planner=(data.planner or "heuristic") if data.mode == "agent" else None,
     )
     session.add(investigation)
     if data.incident_id is not None:
@@ -517,6 +624,7 @@ async def execute_investigation(
             target_ip=investigation.target_ip,
             target_user=investigation.target_user,
             open_case=investigation.open_case,
+            planner=investigation.planner or "heuristic",
         )
 
     recorder = DatabaseRecorder(session_factory, investigation_id)
@@ -622,6 +730,9 @@ __all__ = [
     "EvidenceItem",
     "evidence_from_engine",
     "report_from_result",
+    "live_agent_tools",
+    "live_engine_tools",
+    "related_knowledge",
     "run_engine",
     "seeds_for",
     "InvestigationSpec",

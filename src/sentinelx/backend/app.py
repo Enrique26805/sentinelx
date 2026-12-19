@@ -11,9 +11,10 @@ from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from sentinelx.backend.api import access, alerts, cases, health, incidents, investigations
+from sentinelx.backend.api import access, alerts, cases, health, incidents, intel, investigations
 from sentinelx.backend.config import Settings, get_settings
 from sentinelx.backend.db import make_engine, make_session_factory
+from sentinelx.backend.gateway import Gateway, LiveGateway
 from sentinelx.backend.investigations import DEFAULT_RUNNERS, Runner, mark_interrupted
 from sentinelx.backend.services import ConflictError, NotFoundError
 
@@ -27,11 +28,14 @@ dashboard. Nothing here connects to real systems or takes response actions.
 
 
 def create_app(
-    settings: Settings | None = None, runners: dict[str, Runner] | None = None
+    settings: Settings | None = None,
+    runners: dict[str, Runner] | None = None,
+    gateway: Gateway | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     engine = make_engine(settings.database_url)
     session_factory = make_session_factory(engine)
+    gateway = gateway or LiveGateway()
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -39,6 +43,7 @@ def create_app(
         # finish; mark them failed so nobody waits on them forever.
         mark_interrupted(session_factory)
         yield
+        await gateway.close()
         engine.dispose()
 
     app = FastAPI(
@@ -48,6 +53,7 @@ def create_app(
     app.state.engine = engine
     app.state.session_factory = session_factory
     app.state.runners = runners or DEFAULT_RUNNERS
+    app.state.gateway = gateway
 
     app.add_middleware(
         CORSMiddleware,
@@ -66,6 +72,6 @@ def create_app(
     async def conflict(_: Request, error: ConflictError) -> JSONResponse:
         return JSONResponse(status_code=status.HTTP_409_CONFLICT, content={"detail": str(error)})
 
-    for module in (health, access, alerts, incidents, investigations, cases):
+    for module in (health, access, alerts, incidents, investigations, cases, intel):
         app.include_router(module.router, prefix=API_PREFIX)
     return app
