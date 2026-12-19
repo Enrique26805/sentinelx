@@ -3,11 +3,12 @@ import json
 from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Query, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 
 from sentinelx.backend import investigations, schemas
 from sentinelx.backend.api.deps import SessionDep
+from sentinelx.backend.auth import Analyst, Viewer, audit, require
 
 router = APIRouter(prefix="/investigations", tags=["investigations"])
 
@@ -17,6 +18,7 @@ POLL_SECONDS = 0.5
 
 @router.post("", response_model=schemas.InvestigationRead, status_code=status.HTTP_202_ACCEPTED)
 def start_investigation(
+    principal: Analyst,
     session: SessionDep,
     request: Request,
     background: BackgroundTasks,
@@ -27,7 +29,21 @@ def start_investigation(
     `202 Accepted` means "received, not finished". Follow progress with
     `GET /investigations/{id}/events` or poll `GET /investigations/{id}`.
     """
+    limit = request.app.state.settings.max_active_investigations
+    if investigations.count_active(session) >= limit:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            f"{limit} investigations are already queued or running; try again shortly.",
+            headers={"Retry-After": "10"},
+        )
     investigation = investigations.create_investigation(session, body)
+    audit(
+        session,
+        principal,
+        "investigation.start",
+        f"investigation {investigation.id}",
+        body.model_dump(mode="json"),
+    )
     background.add_task(
         investigations.execute_investigation,
         request.app.state.session_factory,
@@ -39,6 +55,7 @@ def start_investigation(
 
 @router.get("", response_model=schemas.InvestigationPage)
 def list_investigations(
+    _: Viewer,
     session: SessionDep,
     status_filter: Annotated[schemas.InvestigationStatus | None, Query(alias="status")] = None,
     incident_id: int | None = None,
@@ -57,7 +74,9 @@ def list_investigations(
 
 
 @router.get("/{investigation_id}", response_model=schemas.InvestigationRead)
-def get_investigation(session: SessionDep, investigation_id: int) -> schemas.InvestigationRead:
+def get_investigation(
+    _: Viewer, session: SessionDep, investigation_id: int
+) -> schemas.InvestigationRead:
     """The investigation with its steps, evidence and (when finished) report."""
     return schemas.InvestigationRead.model_validate(
         investigations.get_investigation(session, investigation_id)
@@ -65,7 +84,9 @@ def get_investigation(session: SessionDep, investigation_id: int) -> schemas.Inv
 
 
 @router.get("/{investigation_id}/evidence", response_model=list[schemas.EvidenceRead])
-def list_evidence(session: SessionDep, investigation_id: int) -> list[schemas.EvidenceRead]:
+def list_evidence(
+    _: Viewer, session: SessionDep, investigation_id: int
+) -> list[schemas.EvidenceRead]:
     investigation = investigations.get_investigation(session, investigation_id)
     return [schemas.EvidenceRead.model_validate(e) for e in investigation.evidence]
 
@@ -77,12 +98,15 @@ def _sse(event: str, data: dict) -> str:
 @router.get(
     "/{investigation_id}/events",
     response_class=StreamingResponse,
+    dependencies=[Depends(require("viewer"))],
     responses={
         200: {
             "description": (
                 "A Server-Sent Events stream. Event types: `step` (StepRead), "
                 "`evidence` (EvidenceRead), `status` ({status}) and finally `end` "
-                "(InvestigationSummary). Lines starting with ':' are keep-alives."
+                "(InvestigationSummary). Lines starting with ':' are keep-alives. "
+                "Browsers' EventSource cannot send headers, so this endpoint also "
+                "accepts the API key as an `api_key` query parameter."
             ),
             "content": {"text/event-stream": {"schema": {"type": "string"}}},
         }

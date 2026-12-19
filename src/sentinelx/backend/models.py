@@ -8,6 +8,8 @@ Vocabulary, because these words are easy to mix up:
   step     - one thing an investigation did, such as a tool call, in order
   evidence - one piece of information an investigation collected, with where
              it came from (provenance) and how much to trust it (confidence)
+  API key  - a secret that identifies a caller and their role
+  audit event - a permanent record of who changed what through the API
 
 Every table has an integer primary key `id`. Foreign keys (`incident_id`)
 point at another table's primary key, which is how rows relate to each other.
@@ -29,6 +31,8 @@ INVESTIGATION_STATUSES = ("queued", "running", "completed", "failed")
 # observed: read straight from a record; derived: computed from records;
 # external: from threat intelligence; hypothesis: an interpretation.
 CONFIDENCE_CLASSES = ("observed", "derived", "external", "hypothesis")
+# Each role can do everything the roles before it can.
+ROLES = ("viewer", "analyst", "admin")
 
 
 def severity_rank(severity: str) -> int:
@@ -187,3 +191,30 @@ class Evidence(Base):
     limitations: Mapped[str] = mapped_column(Text, default="")
 
     investigation: Mapped[Investigation] = relationship(back_populates="evidence")
+
+
+class ApiKey(Base):
+    __tablename__ = "api_keys"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    role: Mapped[str] = mapped_column(String(16))
+    # The first characters of the key, safe to show so people can tell keys apart.
+    prefix: Mapped[str] = mapped_column(String(16))
+    # SHA-256 of the key. The key itself is shown once and never stored.
+    key_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    last_used_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+
+class AuditEvent(Base):
+    __tablename__ = "audit_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
+    actor: Mapped[str] = mapped_column(String(100))
+    role: Mapped[str] = mapped_column(String(16))
+    action: Mapped[str] = mapped_column(String(64), index=True)
+    target: Mapped[str] = mapped_column(String(128))
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)

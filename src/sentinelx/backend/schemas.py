@@ -44,6 +44,7 @@ class Health(BaseModel):
     status: Literal["ok", "degraded"]
     database: Literal["ok", "unavailable"]
     version: str
+    auth_required: bool
 
 
 # --- Alerts -----------------------------------------------------------------
@@ -339,3 +340,99 @@ class InvestigationPage(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+# --- Access control ---------------------------------------------------------
+
+Role = Literal["viewer", "analyst", "admin"]
+
+
+class WhoAmI(BaseModel):
+    name: str
+    role: Role
+    authenticated: bool
+    auth_required: bool
+
+
+class ApiKeyCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    role: Role
+
+
+class ApiKeyRead(ORMModel):
+    id: int
+    name: str
+    role: Role
+    prefix: str
+    created_at: datetime
+    last_used_at: datetime | None
+    revoked_at: datetime | None
+
+
+class ApiKeyCreated(ApiKeyRead):
+    key: str = Field(description="The secret key. It is shown only once; store it safely.")
+
+
+class AuditEventRead(ORMModel):
+    id: int
+    created_at: datetime
+    actor: str
+    role: Role
+    action: str
+    target: str
+    detail: dict[str, Any]
+
+
+class AuditPage(BaseModel):
+    items: list[AuditEventRead]
+    total: int
+    limit: int
+    offset: int
+
+
+# --- Case files and approvals (Incident Response MCP server's store) --------
+
+ApprovalStatus = Literal["pending", "approved", "rejected"]
+
+
+class Approval(BaseModel):
+    id: str
+    incident_id: str = Field(description="The case ID in the incident response store.")
+    action: str
+    target: str
+    justification: str
+    status: ApprovalStatus
+    requested_at: datetime
+    requested_by: str
+    decided_at: datetime | None = None
+    decided_by: str | None = None
+    decision_note: str | None = None
+
+
+class ApprovalDecision(BaseModel):
+    approved: bool
+    note: str = Field(default="", max_length=2000)
+
+
+class CaseSummary(BaseModel):
+    id: str
+    title: str
+    status: str
+    severity: Severity
+    created_at: datetime
+    updated_at: datetime
+
+
+class CaseNote(BaseModel):
+    created_at: datetime
+    author: str
+    note: str
+
+
+class CaseRead(CaseSummary):
+    summary: str
+    severity_rationale: str | None = None
+    indicators: list[str]
+    notes: list[CaseNote]
+    evidence: list[dict[str, Any]]
+    approvals: list[Approval]

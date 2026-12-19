@@ -459,6 +459,17 @@ def create_investigation(session: Session, data: schemas.InvestigationCreate) ->
     return investigation
 
 
+def count_active(session: Session) -> int:
+    return (
+        session.scalar(
+            select(func.count(Investigation.id)).where(
+                Investigation.status.in_(("queued", "running"))
+            )
+        )
+        or 0
+    )
+
+
 def get_investigation(session: Session, investigation_id: int) -> Investigation:
     investigation = session.get(Investigation, investigation_id)
     if investigation is None:
@@ -615,6 +626,7 @@ __all__ = [
     "seeds_for",
     "InvestigationSpec",
     "Runner",
+    "count_active",
     "create_investigation",
     "execute_investigation",
     "get_investigation",
