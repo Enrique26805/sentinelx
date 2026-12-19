@@ -17,6 +17,8 @@ export function filterIncidents<T extends { status: string; severity: string }>(
   );
 }
 
+export const MOCK_ACTOR = "demo-admin";
+
 /** Make a mock API around its own store (tests make a fresh one each time). */
 export function createMockApi(store = new MockStore()): SentinelApi {
   return {
@@ -25,7 +27,8 @@ export function createMockApi(store = new MockStore()): SentinelApi {
       return { status: "ok", database: "ok", version: "mock", auth_required: false };
     },
     async whoAmI() {
-      return { name: "demo analyst", role: "analyst", authenticated: false, auth_required: false };
+      // An admin, so the approval workflow can be tried in demo mode.
+      return { name: MOCK_ACTOR, role: "admin", authenticated: true, auth_required: false };
     },
     async listAlerts(query = {}) {
       return buildAlertList(store.allAlerts(), query, MOCK_AS_OF);
@@ -73,6 +76,21 @@ export function createMockApi(store = new MockStore()): SentinelApi {
     },
     async lookupIndicator(type, value) {
       return mockLookup(type, value);
+    },
+    async listApprovals(status) {
+      return store.approvalList(status);
+    },
+    async decideApproval(id, decision) {
+      return store.decide(id, decision, MOCK_ACTOR);
+    },
+    async listCases() {
+      return store.caseSummaries();
+    },
+    async getCase(id) {
+      return store.caseFile(id);
+    },
+    async listAudit(limit) {
+      return store.auditLog(limit);
     },
   };
 }

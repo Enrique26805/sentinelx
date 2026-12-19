@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { Bell, Bot, Briefcase, LayoutDashboard, Radar } from "lucide-react";
+import { Bell, Bot, Briefcase, LayoutDashboard, Radar, ScrollText, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -11,7 +11,9 @@ export const NAV_ITEMS = [
   { href: "/alerts", label: "Alert queue", icon: Bell, ready: true },
   { href: "/incidents", label: "Incidents", icon: Briefcase, ready: true },
   { href: "/investigations", label: "Investigations", icon: Bot, ready: true },
+  { href: "/approvals", label: "Approvals", icon: ShieldCheck, ready: true },
   { href: "/threats", label: "Anomalies & intel", icon: Radar, ready: true },
+  { href: "/audit", label: "Audit log", icon: ScrollText, ready: true },
 ] as const;
 
 /** The highlighted link follows the current URL. */

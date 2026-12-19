@@ -1,3 +1,4 @@
+import { ShieldAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -33,10 +34,11 @@ export default function OverviewPage() {
 
 async function Overview() {
   const api = await getApi();
-  const [alerts, incidents, investigations] = await Promise.all([
+  const [alerts, incidents, investigations, pendingApprovals] = await Promise.all([
     api.listAlerts(),
     api.listIncidents(),
     api.listInvestigations(),
+    api.listApprovals("pending").catch(() => []),
   ]);
   const k = kpis(alerts.items, incidents.items, investigations.items);
   const entities = topEntities(alerts.items);
@@ -44,6 +46,19 @@ async function Overview() {
 
   return (
     <div className="space-y-5">
+      {pendingApprovals.length ? (
+        <Link
+          href="/approvals"
+          className="flex items-center gap-3 rounded-lg border border-sev-high/40 bg-sev-high/5 px-4 py-3 text-sm hover:bg-sev-high/10"
+        >
+          <ShieldAlert className="size-4 text-sev-high" aria-hidden />
+          <span>
+            <span className="font-semibold">{pendingApprovals.length}</span> response{" "}
+            {pendingApprovals.length === 1 ? "action is" : "actions are"} waiting for a decision
+          </span>
+          <span className="ml-auto text-xs text-sev-high">Review</span>
+        </Link>
+      ) : null}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <StatTile label="Open alerts" value={k.openAlerts} href="/alerts?status=new,triaged" />
         <StatTile

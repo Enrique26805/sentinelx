@@ -16,6 +16,10 @@ import type {
   Health,
   Incident,
   IncidentSummary,
+  Approval,
+  AuditEvent,
+  CaseFile,
+  CaseSummary,
   Investigation,
   InvestigationSummary,
   Note,
@@ -130,6 +134,23 @@ export function createHttpApi(baseUrl: string, fetchImpl: Fetch = fetch, apiKey?
       request<Investigation>("/investigations", { method: "POST", body: JSON.stringify(body) }),
     // These two endpoints are not in the backend yet: a 404 means "not offered", shown as such.
     getAnomalies: () => getOrNull<AnomalyReport>("/anomalies?limit=25"),
+    listApprovals: (status) => request<Approval[]>(status ? `/approvals?status=${status}` : "/approvals"),
+    decideApproval: (id, decision) =>
+      request<Approval>(`/approvals/${encodeURIComponent(id)}/decision`, {
+        method: "POST",
+        body: JSON.stringify(decision),
+      }),
+    listCases: () => request<CaseSummary[]>("/cases"),
+    getCase: (id) => getOrNull<CaseFile>(`/cases/${encodeURIComponent(id)}`),
+    async listAudit(limit = 50) {
+      try {
+        return (await request<{ items: AuditEvent[] }>(`/audit?limit=${Math.min(200, limit)}`)).items;
+      } catch (error) {
+        // 401/403: this identity may not read the audit log (admins only).
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return null;
+        throw error;
+      }
+    },
     async lookupIndicator(type, value) {
       const params = new URLSearchParams({ type, value });
       const raw = await getOrNull<Record<string, unknown>>(`/threat-intel?${params}`);

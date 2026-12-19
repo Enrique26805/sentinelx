@@ -123,3 +123,40 @@ export async function startInvestigation(
   revalidatePath("/investigations");
   redirect(`/investigations/${id}`); // throws, so it must sit outside the try block
 }
+
+export type DecisionState = { error: string | null; done: boolean };
+
+/**
+ * Approve or reject a proposed response action. Only an admin identity may
+ * decide, and SentinelX still executes nothing: the decision is a record for
+ * a human responder, written to the case file and the audit log.
+ */
+export async function decideApproval(
+  id: string,
+  _previous: DecisionState,
+  formData: FormData,
+): Promise<DecisionState> {
+  if (typeof id !== "string" || !/^APR-\d{1,9}$/.test(id)) return { error: "Unknown approval.", done: false };
+  const decision = formData.get("decision");
+  if (decision !== "approved" && decision !== "rejected") return { error: "Choose approve or reject.", done: false };
+  const note = String(formData.get("note") ?? "").trim();
+  if (note.length > 2000) return { error: "The note can be at most 2000 characters.", done: false };
+  if (decision === "rejected" && !note) return { error: "Say why you are rejecting it, for the record.", done: false };
+
+  try {
+    const api = await getApi();
+    await api.decideApproval(id, { decision, note });
+  } catch (error) {
+    const status = (error as { status?: number }).status;
+    const message =
+      status === 401 || status === 403
+        ? "Only an admin can decide approvals. The dashboard's API key does not have the admin role."
+        : status === 409 || error instanceof Error && /already/.test(error.message)
+          ? "Someone already decided this approval. Reload to see the decision."
+          : "The decision could not be saved. Try again.";
+    return { error: message, done: false };
+  }
+  revalidatePath("/approvals");
+  refreshScreens();
+  return { error: null, done: true };
+}
