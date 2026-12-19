@@ -71,6 +71,20 @@ The first command should report 86 events: 31 successful and 55 failed.
 - [Ollama](https://ollama.com/download) is needed only for the local
   investigation agent.
 
+## Development checks
+
+Run the same checks that CI runs on every push and pull request:
+
+```shell
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked pytest
+```
+
+`ruff format .` rewrites files to the project style, and `ruff check . --fix`
+fixes the lint problems that can be fixed automatically. The workflow lives in
+`.github/workflows/ci.yml`.
+
 ## Run the MCP Inspector
 
 From the project folder:

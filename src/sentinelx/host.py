@@ -7,7 +7,7 @@ import json
 import os
 import sys
 from contextlib import AsyncExitStack
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -22,9 +22,7 @@ SERVER_SCRIPTS = {
     "sentinelx-threat-intel": (
         PROJECT_ROOT / "src" / "sentinelx" / "servers" / "threat_intel_server.py"
     ),
-    "sentinelx-endpoint": (
-        PROJECT_ROOT / "src" / "sentinelx" / "servers" / "endpoint_server.py"
-    ),
+    "sentinelx-endpoint": (PROJECT_ROOT / "src" / "sentinelx" / "servers" / "endpoint_server.py"),
     "sentinelx-network": PROJECT_ROOT / "src" / "sentinelx" / "servers" / "network_server.py",
 }
 AUDIT_LOG = PROJECT_ROOT / "data" / "audit" / "mcp_tool_calls.jsonl"
@@ -34,9 +32,7 @@ ALLOWED_TOOLS = {
     "sentinelx-endpoint": frozenset({"lookup_user_endpoint"}),
     "sentinelx-network": frozenset({"get_network_activity_by_ip"}),
 }
-IP_TOOLS = frozenset(
-    {"get_events_by_ip", "lookup_ip_reputation", "get_network_activity_by_ip"}
-)
+IP_TOOLS = frozenset({"get_events_by_ip", "lookup_ip_reputation", "get_network_activity_by_ip"})
 USER_TOOLS = frozenset({"lookup_user_endpoint"})
 
 
@@ -50,7 +46,7 @@ def write_audit_record(
 ) -> None:
     """Append one structured record to the local JSON Lines audit log."""
     record: dict[str, Any] = {
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
         "event": event,
         "tool": tool_name,
         "arguments": arguments,
@@ -115,9 +111,7 @@ def extract_usernames(events_result: Any) -> list[str]:
         {
             event["user"]
             for event in events
-            if isinstance(event, dict)
-            and isinstance(event.get("user"), str)
-            and event["user"]
+            if isinstance(event, dict) and isinstance(event.get("user"), str) and event["user"]
         }
     )
 
@@ -181,7 +175,8 @@ def validate_agent_tool_arguments(
         expected_type = expected_types.get(property_schema.get("type"))
         if expected_type is not None and (
             not isinstance(value, expected_type)
-            or isinstance(value, bool) and expected_type in (int, (int, float))
+            or isinstance(value, bool)
+            and expected_type in (int, (int, float))
         ):
             raise ValueError(f"Argument {key!r} has the wrong type.")
         if property_schema.get("type") == "string" and not value.strip():
@@ -351,11 +346,7 @@ async def run_host(
             if requested_tool is None:
                 raise ValueError("Specify --list-tools, --tool, or --investigate-ip.")
             server_name = next(
-                (
-                    name
-                    for name, allowed in ALLOWED_TOOLS.items()
-                    if requested_tool in allowed
-                ),
+                (name for name, allowed in ALLOWED_TOOLS.items() if requested_tool in allowed),
                 None,
             )
             if server_name is None or requested_tool not in tools:
@@ -426,9 +417,7 @@ def main() -> int:
     if args.list_tools:
         if args.ip is not None or args.username is not None:
             parser.error("--ip and --username can only be used with --tool.")
-        return asyncio.run(
-            run_host(list_tools=True, tool_name=None, arguments={})
-        )
+        return asyncio.run(run_host(list_tools=True, tool_name=None, arguments={}))
 
     if args.investigate_ip is not None:
         if args.ip is not None or args.username is not None:

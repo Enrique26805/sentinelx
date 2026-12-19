@@ -33,9 +33,7 @@ class SIEMServerTests(unittest.TestCase):
             result = get_events_by_ip("203.0.113.45")
 
         self.assertEqual(result["count"], 2)
-        self.assertTrue(
-            all(event["src_ip"] == "203.0.113.45" for event in result["events"])
-        )
+        self.assertTrue(all(event["src_ip"] == "203.0.113.45" for event in result["events"]))
 
     def test_event_summary_resource_returns_json_counts(self) -> None:
         with patch("sentinelx.servers.siem_server.load_events", return_value=self.events):
