@@ -1,4 +1,5 @@
 import { AlertTriangle, ShieldAlert } from "lucide-react";
+import Link from "next/link";
 import { Card } from "@/components/ui/Card";
 import { MitreTag } from "@/components/ui/MitreTag";
 import { SeverityBadge } from "@/components/ui/SeverityBadge";
@@ -173,10 +174,20 @@ function Techniques({ report }: { report: InvestigationReport }) {
  * Response actions the investigation suggests. SentinelX never carries these
  * out itself: each one needs a person's approval.
  */
-function ProposedActions({ report }: { report: InvestigationReport }) {
+function ProposedActions({ report, caseRef }: { report: InvestigationReport; caseRef: string | null }) {
   const actions = report.proposed_actions ?? [];
   return (
-    <Card title={`Proposed response actions (${actions.length})`} bodyClassName="p-0">
+    <Card
+      title={`Proposed response actions (${actions.length})`}
+      bodyClassName="p-0"
+      actions={
+        actions.length && caseRef ? (
+          <Link href="/approvals" className="text-xs text-accent hover:underline">
+            Decide in Approvals
+          </Link>
+        ) : null
+      }
+    >
       {actions.length === 0 ? (
         <p className="p-4 text-sm text-ink-3">No response actions proposed.</p>
       ) : (
@@ -223,7 +234,7 @@ export function ReportView({ investigation }: { investigation: Investigation }) 
           </div>
         </div>
         <div className="space-y-5">
-          <ProposedActions report={report} />
+          <ProposedActions report={report} caseRef={investigation.case_ref} />
           <Techniques report={report} />
           <Card title="Recommended next steps">
             <Bullets items={report.recommended_actions} empty="None." />

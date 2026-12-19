@@ -55,4 +55,15 @@ describe("HTTP API client", () => {
     expect(init?.body).toBe(JSON.stringify({ status: "closed" }));
     expect((init?.headers as Record<string, string>)["Content-Type"]).toBe("application/json");
   });
+
+  it("sends the API key as a header when one is configured", async () => {
+    const fetchMock = vi.fn<(url: string | URL | Request, init?: RequestInit) => Promise<Response>>(
+      async () => jsonResponse({ name: "enrique", role: "admin", authenticated: true, auth_required: false }),
+    );
+    const api = createHttpApi("http://api.test", fetchMock as typeof fetch, "sx_test_key");
+    expect((await api.whoAmI()).role).toBe("admin");
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe("http://api.test/api/v1/me");
+    expect((init?.headers as Record<string, string>)["X-API-Key"]).toBe("sx_test_key");
+  });
 });

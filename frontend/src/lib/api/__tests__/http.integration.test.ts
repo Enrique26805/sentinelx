@@ -11,9 +11,13 @@ import { describe, expect, it } from "vitest";
 import { createHttpApi } from "../http";
 
 const url = process.env.SENTINELX_IT_API_URL;
+/** Optional: an admin key, to test approval decisions (SENTINELX_IT_ADMIN_KEY). */
+const adminKey = process.env.SENTINELX_IT_ADMIN_KEY;
+/** Optional: the key to use for everything else, if the backend requires keys. */
+const key = process.env.SENTINELX_IT_API_KEY;
 
 describe.skipIf(!url)("HTTP client against a live backend", () => {
-  const api = createHttpApi(url ?? "http://unused");
+  const api = createHttpApi(url ?? "http://unused", fetch, key);
 
   it("reports healthy", async () => {
     expect((await api.health()).status).toBe("ok");
@@ -57,5 +61,16 @@ describe.skipIf(!url)("HTTP client against a live backend", () => {
     expect(current.status).toBe("completed");
     expect(current.report?.summary).toBeTruthy();
     expect(current.steps.length).toBeGreaterThan(0);
+  });
+
+  it.skipIf(!adminKey)("decides a pending approval once, and refuses a second decision", async () => {
+    const admin = createHttpApi(url!, fetch, adminKey);
+    const [pending] = await admin.listApprovals("pending");
+    if (!pending) return; // nothing to decide on this backend
+    const decided = await admin.decideApproval(pending.id, { decision: "rejected", note: "Integration test" });
+    expect(decided.status).toBe("rejected");
+    await expect(admin.decideApproval(pending.id, { decision: "approved", note: "" })).rejects.toMatchObject({
+      status: 409,
+    });
   });
 });

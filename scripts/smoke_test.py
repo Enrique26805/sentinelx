@@ -83,10 +83,10 @@ def main() -> int:
     assert (report["verdict"], report["severity"]) == ("malicious", "critical"), report["summary"]
     assert report["case_ref"], "no incident case was filed"
     assert report["unavailable_servers"] == [], report["unavailable_servers"]
-    assert report["references"], "no knowledge references were retrieved"
+    assert report["knowledge"], "no knowledge references were retrieved"
     print(
         f"ok   verdict {report['verdict']} / {report['severity']}, case {report['case_ref']}, "
-        f"{report['tool_calls']} tool calls, {len(report['references'])} references"
+        f"{report['tool_calls']} tool calls, {len(report["knowledge"])} references"
     )
 
     collections = json.loads(request("GET", f"{args.qdrant}/collections")[1])["result"]

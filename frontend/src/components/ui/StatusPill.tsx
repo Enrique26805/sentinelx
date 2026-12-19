@@ -14,6 +14,9 @@ const STYLES: Record<string, string> = {
   running: "text-accent bg-accent/10",
   completed: "text-emerald-300 bg-emerald-400/10",
   failed: "text-sev-critical bg-sev-critical/10",
+  pending: "text-sev-high bg-sev-high/10",
+  approved: "text-emerald-300 bg-emerald-400/10",
+  rejected: "text-ink-2 bg-surface-3",
 };
 
 export function StatusPill({ status }: { status: string }) {

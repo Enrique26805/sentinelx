@@ -1,6 +1,67 @@
 {
   "components": {
     "schemas": {
+      "AgentDetails": {
+        "properties": {
+          "decisions": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Proposed response actions and their state; pending until a person decides.",
+            "title": "Decisions",
+            "type": "object"
+          },
+          "finish_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finish Reason"
+          },
+          "grounding": {
+            "additionalProperties": true,
+            "title": "Grounding",
+            "type": "object"
+          },
+          "narrative": {
+            "title": "Narrative",
+            "type": "string"
+          },
+          "narrative_source": {
+            "description": "llm if the model's text passed grounding checks",
+            "title": "Narrative Source",
+            "type": "string"
+          },
+          "planner": {
+            "title": "Planner",
+            "type": "string"
+          },
+          "trace": {
+            "description": "Each planning step and why it was taken.",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Trace",
+            "type": "array"
+          }
+        },
+        "required": [
+          "planner",
+          "narrative",
+          "narrative_source",
+          "grounding",
+          "decisions",
+          "finish_reason",
+          "trace"
+        ],
+        "title": "AgentDetails",
+        "type": "object"
+      },
       "AlertCreate": {
         "properties": {
           "details": {
@@ -294,6 +355,145 @@
           "status"
         ],
         "title": "AlertUpdate",
+        "type": "object"
+      },
+      "AnomalyList": {
+        "properties": {
+          "anomalous_windows": {
+            "title": "Anomalous Windows",
+            "type": "integer"
+          },
+          "interpretation": {
+            "title": "Interpretation",
+            "type": "string"
+          },
+          "model_card": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Card"
+          },
+          "simulated": {
+            "title": "Simulated",
+            "type": "boolean"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "threshold": {
+            "title": "Threshold",
+            "type": "number"
+          },
+          "windows": {
+            "items": {
+              "$ref": "#/components/schemas/AnomalyWindow"
+            },
+            "title": "Windows",
+            "type": "array"
+          },
+          "windows_scored": {
+            "title": "Windows Scored",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source",
+          "simulated",
+          "interpretation",
+          "threshold",
+          "windows_scored",
+          "anomalous_windows",
+          "windows"
+        ],
+        "title": "AnomalyList",
+        "type": "object"
+      },
+      "AnomalyWindow": {
+        "properties": {
+          "anomaly_score": {
+            "title": "Anomaly Score",
+            "type": "number"
+          },
+          "entity": {
+            "description": "The source IP the hour of activity belongs to.",
+            "title": "Entity",
+            "type": "string"
+          },
+          "event_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Event Counts",
+            "type": "object"
+          },
+          "event_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Event Ids",
+            "type": "array"
+          },
+          "event_ids_truncated": {
+            "default": false,
+            "title": "Event Ids Truncated",
+            "type": "boolean"
+          },
+          "hosts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Hosts",
+            "type": "array"
+          },
+          "is_anomaly": {
+            "title": "Is Anomaly",
+            "type": "boolean"
+          },
+          "top_features": {
+            "items": {
+              "$ref": "#/components/schemas/FeatureExplanation"
+            },
+            "title": "Top Features",
+            "type": "array"
+          },
+          "users": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Users",
+            "type": "array"
+          },
+          "window_end": {
+            "format": "date-time",
+            "title": "Window End",
+            "type": "string"
+          },
+          "window_start": {
+            "format": "date-time",
+            "title": "Window Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entity",
+          "window_start",
+          "window_end",
+          "anomaly_score",
+          "is_anomaly",
+          "users",
+          "hosts",
+          "event_counts",
+          "top_features",
+          "event_ids"
+        ],
+        "title": "AnomalyWindow",
         "type": "object"
       },
       "ApiKeyCreate": {
@@ -1080,6 +1280,40 @@
         "title": "EvidenceRead",
         "type": "object"
       },
+      "FeatureExplanation": {
+        "additionalProperties": true,
+        "properties": {
+          "baseline_median": {
+            "title": "Baseline Median",
+            "type": "number"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "feature": {
+            "title": "Feature",
+            "type": "string"
+          },
+          "robust_z": {
+            "title": "Robust Z",
+            "type": "number"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "feature",
+          "description",
+          "value",
+          "baseline_median",
+          "robust_z"
+        ],
+        "title": "FeatureExplanation",
+        "type": "object"
+      },
       "Finding": {
         "properties": {
           "benign_context": {
@@ -1537,7 +1771,7 @@
         "type": "object"
       },
       "InvestigationCreate": {
-        "description": "Start an investigation.\n\n`engine` mode (the default) runs SentinelX's deterministic investigation\nengine: no AI model, same input gives the same result. `agent` mode lets\nthe local LangGraph agent choose tools and needs Ollama running. Give a\ntarget IP or user, or a request whose text contains indicators (IPs,\nusers, hosts, domains, hashes, CVEs), or both. `playbook` is accepted as\nan old name for `engine`.",
+        "description": "Start an investigation.\n\n`engine` mode (the default) runs SentinelX's deterministic investigation\nengine: same input, same result. `agent` mode runs the LangGraph agent,\nwhose planner picks tools step by step (`heuristic`, or `ollama` for a\nlocal language model, which needs Ollama running). Give a\ntarget IP or user, or a request whose text contains indicators (IPs,\nusers, hosts, domains, hashes, CVEs), or both. `playbook` is accepted as\nan old name for `engine`.",
         "properties": {
           "incident_id": {
             "anyOf": [
@@ -1561,9 +1795,25 @@
           },
           "open_case": {
             "default": false,
-            "description": "Engine mode: file a case in the incident response store when the verdict is suspicious or malicious.",
+            "description": "File a case in the incident response store (with approval requests for proposed actions) when the verdict is suspicious or malicious.",
             "title": "Open Case",
             "type": "boolean"
+          },
+          "planner": {
+            "anyOf": [
+              {
+                "enum": [
+                  "heuristic",
+                  "ollama"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Agent mode: who picks each tool. heuristic (used when omitted) is rule-based and needs nothing installed; ollama asks a local language model.",
+            "title": "Planner"
           },
           "request": {
             "default": "",
@@ -1706,6 +1956,17 @@
             "title": "Open Case",
             "type": "boolean"
           },
+          "planner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planner"
+          },
           "report": {
             "anyOf": [
               {
@@ -1826,6 +2087,7 @@
           "target_ip",
           "target_user",
           "open_case",
+          "planner",
           "verdict",
           "severity",
           "score",
@@ -1843,6 +2105,16 @@
       },
       "InvestigationReport": {
         "properties": {
+          "agent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentDetails"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "case_ref": {
             "anyOf": [
               {
@@ -1882,6 +2154,13 @@
             "title": "Hypotheses",
             "type": "array"
           },
+          "knowledge": {
+            "items": {
+              "$ref": "#/components/schemas/RelatedKnowledge"
+            },
+            "title": "Knowledge",
+            "type": "array"
+          },
           "limitations": {
             "items": {
               "type": "string"
@@ -1909,13 +2188,6 @@
               "type": "string"
             },
             "title": "Recommended Actions",
-            "type": "array"
-          },
-          "references": {
-            "items": {
-              "$ref": "#/components/schemas/KnowledgeReference"
-            },
-            "title": "References",
             "type": "array"
           },
           "score": {
@@ -2084,6 +2356,17 @@
             "title": "Open Case",
             "type": "boolean"
           },
+          "planner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planner"
+          },
           "request": {
             "title": "Request",
             "type": "string"
@@ -2187,6 +2470,7 @@
           "target_ip",
           "target_user",
           "open_case",
+          "planner",
           "verdict",
           "severity",
           "score",
@@ -2199,9 +2483,76 @@
         "title": "InvestigationSummary",
         "type": "object"
       },
-      "KnowledgeReference": {
-        "description": "Retrieved background reading (RAG). Not evidence about the case.",
+      "IpAnomalies": {
         "properties": {
+          "anomalous_windows": {
+            "title": "Anomalous Windows",
+            "type": "integer"
+          },
+          "found": {
+            "title": "Found",
+            "type": "boolean"
+          },
+          "interpretation": {
+            "title": "Interpretation",
+            "type": "string"
+          },
+          "ip": {
+            "title": "Ip",
+            "type": "string"
+          },
+          "max_anomaly_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Anomaly Score"
+          },
+          "simulated": {
+            "title": "Simulated",
+            "type": "boolean"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "threshold": {
+            "title": "Threshold",
+            "type": "number"
+          },
+          "windows": {
+            "items": {
+              "$ref": "#/components/schemas/AnomalyWindow"
+            },
+            "title": "Windows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ip",
+          "source",
+          "simulated",
+          "interpretation",
+          "threshold",
+          "found",
+          "anomalous_windows",
+          "max_anomaly_score",
+          "windows"
+        ],
+        "title": "IpAnomalies",
+        "type": "object"
+      },
+      "KnowledgeCitation": {
+        "additionalProperties": true,
+        "properties": {
+          "chunk_id": {
+            "title": "Chunk Id",
+            "type": "string"
+          },
           "doc_id": {
             "title": "Doc Id",
             "type": "string"
@@ -2217,21 +2568,6 @@
             ],
             "title": "Path"
           },
-          "query": {
-            "title": "Query",
-            "type": "string"
-          },
-          "score": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Score"
-          },
           "section": {
             "anyOf": [
               {
@@ -2245,17 +2581,6 @@
           },
           "source_type": {
             "title": "Source Type",
-            "type": "string"
-          },
-          "techniques": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Techniques",
-            "type": "array"
-          },
-          "text": {
-            "title": "Text",
             "type": "string"
           },
           "title": {
@@ -2275,13 +2600,175 @@
           }
         },
         "required": [
+          "chunk_id",
           "doc_id",
           "title",
-          "source_type",
-          "text",
-          "query"
+          "source_type"
         ],
-        "title": "KnowledgeReference",
+        "title": "KnowledgeCitation",
+        "type": "object"
+      },
+      "KnowledgePassage": {
+        "properties": {
+          "citation": {
+            "$ref": "#/components/schemas/KnowledgeCitation"
+          },
+          "kind": {
+            "description": "Always retrieved_knowledge: reference material, not evidence.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "rank": {
+            "title": "Rank",
+            "type": "integer"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "techniques": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Techniques",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rank",
+          "score",
+          "kind",
+          "text",
+          "citation"
+        ],
+        "title": "KnowledgePassage",
+        "type": "object"
+      },
+      "KnowledgeSearch": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "notice": {
+            "title": "Notice",
+            "type": "string"
+          },
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgePassage"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "query",
+          "notice",
+          "count",
+          "results"
+        ],
+        "title": "KnowledgeSearch",
+        "type": "object"
+      },
+      "McpServerHealth": {
+        "additionalProperties": true,
+        "properties": {
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "failures": {
+            "title": "Failures",
+            "type": "integer"
+          },
+          "healthy": {
+            "title": "Healthy",
+            "type": "boolean"
+          },
+          "server": {
+            "title": "Server",
+            "type": "string"
+          },
+          "tools": {
+            "title": "Tools",
+            "type": "integer"
+          },
+          "transport": {
+            "title": "Transport",
+            "type": "string"
+          }
+        },
+        "required": [
+          "server",
+          "description",
+          "transport",
+          "healthy",
+          "error",
+          "tools",
+          "calls",
+          "failures"
+        ],
+        "title": "McpServerHealth",
+        "type": "object"
+      },
+      "McpTool": {
+        "additionalProperties": true,
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "permission_class": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "read, case or response",
+            "title": "Permission Class"
+          },
+          "server": {
+            "title": "Server",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "server",
+          "description"
+        ],
+        "title": "McpTool",
         "type": "object"
       },
       "NoteCreate": {
@@ -2365,6 +2852,51 @@
           "justification"
         ],
         "title": "ProposedAction",
+        "type": "object"
+      },
+      "RelatedKnowledge": {
+        "properties": {
+          "citation": {
+            "$ref": "#/components/schemas/KnowledgeCitation"
+          },
+          "for_technique": {
+            "title": "For Technique",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Always retrieved_knowledge: reference material, not evidence.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "rank": {
+            "title": "Rank",
+            "type": "integer"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "techniques": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Techniques",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rank",
+          "score",
+          "kind",
+          "text",
+          "citation",
+          "for_technique"
+        ],
+        "title": "RelatedKnowledge",
         "type": "object"
       },
       "StepRead": {
@@ -2513,6 +3045,88 @@
           "tactic"
         ],
         "title": "TechniqueMapping",
+        "type": "object"
+      },
+      "ThreatIntelResult": {
+        "description": "One indicator's (mock) threat-intelligence verdict, in one shape for every type.",
+        "properties": {
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "details": {
+            "additionalProperties": true,
+            "description": "The tool's full answer, unmodified.",
+            "title": "Details",
+            "type": "object"
+          },
+          "found": {
+            "title": "Found",
+            "type": "boolean"
+          },
+          "label": {
+            "examples": [
+              "malicious",
+              "suspicious",
+              "unknown",
+              "known_exploited"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "simulated": {
+            "title": "Simulated",
+            "type": "boolean"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "ip",
+              "domain",
+              "sha256",
+              "cve"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "value",
+          "found",
+          "label",
+          "confidence",
+          "reason",
+          "simulated",
+          "source",
+          "details"
+        ],
+        "title": "ThreatIntelResult",
         "type": "object"
       },
       "Timeline": {
@@ -2985,6 +3599,114 @@
         "summary": "Update Alert",
         "tags": [
           "alerts"
+        ]
+      }
+    },
+    "/api/v1/anomalies": {
+      "get": {
+        "description": "The most unusual (source IP, hour) windows from the Isolation Forest model.\n\nAn anomaly means \"unlike the baseline\", not \"malicious\".",
+        "operationId": "list_anomalies_api_v1_anomalies_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_normal",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Normal",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnomalyList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "List Anomalies",
+        "tags": [
+          "intel"
+        ]
+      }
+    },
+    "/api/v1/anomalies/ip/{ip}": {
+      "get": {
+        "operationId": "anomalies_for_ip_api_v1_anomalies_ip__ip__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ip",
+            "required": true,
+            "schema": {
+              "title": "Ip",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IpAnomalies"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Anomalies For Ip",
+        "tags": [
+          "intel"
         ]
       }
     },
@@ -4140,6 +4862,211 @@
         ]
       }
     },
+    "/api/v1/knowledge/documents/{doc_id}": {
+      "get": {
+        "operationId": "get_knowledge_document_api_v1_knowledge_documents__doc_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "doc_id",
+            "required": true,
+            "schema": {
+              "title": "Doc Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Knowledge Document Api V1 Knowledge Documents  Doc Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Get Knowledge Document",
+        "tags": [
+          "intel"
+        ]
+      }
+    },
+    "/api/v1/knowledge/search": {
+      "get": {
+        "description": "Cited passages from ATT&CK summaries, runbooks and past incidents (RAG retrieval).",
+        "operationId": "search_knowledge_api_v1_knowledge_search_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 1000,
+              "minLength": 1,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 5,
+              "maximum": 10,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "technique",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Technique"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeSearch"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Search Knowledge",
+        "tags": [
+          "intel"
+        ]
+      }
+    },
+    "/api/v1/mcp/servers": {
+      "get": {
+        "description": "Each MCP server's health, transport, tool count and call statistics.",
+        "operationId": "mcp_servers_api_v1_mcp_servers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/McpServerHealth"
+                  },
+                  "title": "Response Mcp Servers Api V1 Mcp Servers Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Mcp Servers",
+        "tags": [
+          "intel"
+        ]
+      }
+    },
+    "/api/v1/mcp/tools": {
+      "get": {
+        "description": "Every tool the servers offer, with its permission class (read, case, response).",
+        "operationId": "mcp_tools_api_v1_mcp_tools_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/McpTool"
+                  },
+                  "title": "Response Mcp Tools Api V1 Mcp Tools Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Mcp Tools",
+        "tags": [
+          "intel"
+        ]
+      }
+    },
     "/api/v1/me": {
       "get": {
         "description": "Who the API thinks you are, so the dashboard can show or hide admin actions.",
@@ -4164,6 +5091,71 @@
         "summary": "Whoami",
         "tags": [
           "access"
+        ]
+      }
+    },
+    "/api/v1/threat-intel": {
+      "get": {
+        "description": "Look one indicator up in SentinelX's mock threat intelligence (not a real feed).",
+        "operationId": "threat_intel_api_v1_threat_intel_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "type",
+            "required": true,
+            "schema": {
+              "enum": [
+                "ip",
+                "domain",
+                "sha256",
+                "cve"
+              ],
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "value",
+            "required": true,
+            "schema": {
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Value",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreatIntelResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Threat Intel",
+        "tags": [
+          "intel"
         ]
       }
     }

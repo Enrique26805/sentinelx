@@ -18,6 +18,14 @@ with status `queued`. Follow `GET /investigations/{id}/events`, a
 Server-Sent Events stream with `step`, `evidence`, `status` and a final `end`
 event (use the browser's `EventSource`), or poll `GET /investigations/{id}`.
 
+Lookups through the MCP servers: `GET /anomalies`, `/anomalies/ip/{ip}`,
+`/threat-intel?type=ip|domain|sha256|cve&value=`, `/knowledge/search?q=`,
+`/knowledge/documents/{doc_id}`, `/mcp/servers`, `/mcp/tools`. The first call
+starts the servers (a few seconds); later calls are fast. `503` means a
+server is down, `422` that it rejected the input. Investigation reports carry
+`knowledge` (cited reference passages, not evidence) and, in agent mode,
+`agent` (planner, narrative, grounding, pending decisions, trace).
+
 Authentication: send an API key in the `X-API-Key` header (the live stream
 also accepts `?api_key=`). Roles are `viewer` < `analyst` < `admin`. Without
 `SENTINELX_AUTH_REQUIRED`, requests without a key act as an analyst; approval

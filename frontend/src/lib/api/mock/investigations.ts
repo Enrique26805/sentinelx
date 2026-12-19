@@ -36,6 +36,7 @@ export function toSummary(i: Investigation): InvestigationSummary {
     score: i.score,
     case_ref: i.case_ref,
     open_case: i.open_case,
+    planner: i.planner ?? null,
   };
 }
 
@@ -90,6 +91,7 @@ export function replayAt(
     score: null,
     error: null,
     open_case: body.open_case,
+    planner: body.mode === "agent" ? (body.planner ?? "heuristic") : null,
     case_ref: null,
   };
   const revealed = Math.floor(elapsedMs / REPLAY_STEP_MS) - 1;

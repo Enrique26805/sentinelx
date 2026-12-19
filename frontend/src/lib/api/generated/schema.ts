@@ -66,6 +66,45 @@ export interface paths {
         patch: operations["update_alert_api_v1_alerts__alert_id__patch"];
         trace?: never;
     };
+    "/api/v1/anomalies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Anomalies
+         * @description The most unusual (source IP, hour) windows from the Isolation Forest model.
+         *
+         *     An anomaly means "unlike the baseline", not "malicious".
+         */
+        get: operations["list_anomalies_api_v1_anomalies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/anomalies/ip/{ip}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Anomalies For Ip */
+        get: operations["anomalies_for_ip_api_v1_anomalies_ip__ip__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/api-keys": {
         parameters: {
             query?: never;
@@ -401,6 +440,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/knowledge/documents/{doc_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Knowledge Document */
+        get: operations["get_knowledge_document_api_v1_knowledge_documents__doc_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Knowledge
+         * @description Cited passages from ATT&CK summaries, runbooks and past incidents (RAG retrieval).
+         */
+        get: operations["search_knowledge_api_v1_knowledge_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mcp/servers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mcp Servers
+         * @description Each MCP server's health, transport, tool count and call statistics.
+         */
+        get: operations["mcp_servers_api_v1_mcp_servers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mcp/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mcp Tools
+         * @description Every tool the servers offer, with its permission class (read, case, response).
+         */
+        get: operations["mcp_tools_api_v1_mcp_tools_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -421,10 +537,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/threat-intel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Threat Intel
+         * @description Look one indicator up in SentinelX's mock threat intelligence (not a real feed).
+         */
+        get: operations["threat_intel_api_v1_threat_intel_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AgentDetails */
+        AgentDetails: {
+            /**
+             * Decisions
+             * @description Proposed response actions and their state; pending until a person decides.
+             */
+            decisions: {
+                [key: string]: string;
+            };
+            /** Finish Reason */
+            finish_reason: string | null;
+            /** Grounding */
+            grounding: {
+                [key: string]: unknown;
+            };
+            /** Narrative */
+            narrative: string;
+            /**
+             * Narrative Source
+             * @description llm if the model's text passed grounding checks
+             */
+            narrative_source: string;
+            /** Planner */
+            planner: string;
+            /**
+             * Trace
+             * @description Each planning step and why it was taken.
+             */
+            trace: {
+                [key: string]: unknown;
+            }[];
+        };
         /** AlertCreate */
         AlertCreate: {
             /** Details */
@@ -545,6 +713,66 @@ export interface components {
              * @enum {string}
              */
             status: "new" | "triaged" | "closed";
+        };
+        /** AnomalyList */
+        AnomalyList: {
+            /** Anomalous Windows */
+            anomalous_windows: number;
+            /** Interpretation */
+            interpretation: string;
+            /** Model Card */
+            model_card?: {
+                [key: string]: unknown;
+            } | null;
+            /** Simulated */
+            simulated: boolean;
+            /** Source */
+            source: string;
+            /** Threshold */
+            threshold: number;
+            /** Windows */
+            windows: components["schemas"]["AnomalyWindow"][];
+            /** Windows Scored */
+            windows_scored: number;
+        };
+        /** AnomalyWindow */
+        AnomalyWindow: {
+            /** Anomaly Score */
+            anomaly_score: number;
+            /**
+             * Entity
+             * @description The source IP the hour of activity belongs to.
+             */
+            entity: string;
+            /** Event Counts */
+            event_counts: {
+                [key: string]: number;
+            };
+            /** Event Ids */
+            event_ids: string[];
+            /**
+             * Event Ids Truncated
+             * @default false
+             */
+            event_ids_truncated: boolean;
+            /** Hosts */
+            hosts: string[];
+            /** Is Anomaly */
+            is_anomaly: boolean;
+            /** Top Features */
+            top_features: components["schemas"]["FeatureExplanation"][];
+            /** Users */
+            users: string[];
+            /**
+             * Window End
+             * Format: date-time
+             */
+            window_end: string;
+            /**
+             * Window Start
+             * Format: date-time
+             */
+            window_start: string;
         };
         /** ApiKeyCreate */
         ApiKeyCreate: {
@@ -852,6 +1080,21 @@ export interface components {
             /** Tool */
             tool: string;
         };
+        /** FeatureExplanation */
+        FeatureExplanation: {
+            /** Baseline Median */
+            baseline_median: number;
+            /** Description */
+            description: string;
+            /** Feature */
+            feature: string;
+            /** Robust Z */
+            robust_z: number;
+            /** Value */
+            value: number;
+        } & {
+            [key: string]: unknown;
+        };
         /** Finding */
         Finding: {
             /**
@@ -1019,8 +1262,9 @@ export interface components {
          * @description Start an investigation.
          *
          *     `engine` mode (the default) runs SentinelX's deterministic investigation
-         *     engine: no AI model, same input gives the same result. `agent` mode lets
-         *     the local LangGraph agent choose tools and needs Ollama running. Give a
+         *     engine: same input, same result. `agent` mode runs the LangGraph agent,
+         *     whose planner picks tools step by step (`heuristic`, or `ollama` for a
+         *     local language model, which needs Ollama running). Give a
          *     target IP or user, or a request whose text contains indicators (IPs,
          *     users, hosts, domains, hashes, CVEs), or both. `playbook` is accepted as
          *     an old name for `engine`.
@@ -1036,10 +1280,15 @@ export interface components {
             mode: "engine" | "agent";
             /**
              * Open Case
-             * @description Engine mode: file a case in the incident response store when the verdict is suspicious or malicious.
+             * @description File a case in the incident response store (with approval requests for proposed actions) when the verdict is suspicious or malicious.
              * @default false
              */
             open_case: boolean;
+            /**
+             * Planner
+             * @description Agent mode: who picks each tool. heuristic (used when omitted) is rule-based and needs nothing installed; ollama asks a local language model.
+             */
+            planner?: ("heuristic" | "ollama") | null;
             /**
              * Request
              * @default
@@ -1087,6 +1336,8 @@ export interface components {
             mode: "engine" | "agent";
             /** Open Case */
             open_case: boolean;
+            /** Planner */
+            planner: string | null;
             report: components["schemas"]["InvestigationReport"] | null;
             /** Request */
             request: string;
@@ -1112,6 +1363,7 @@ export interface components {
         };
         /** InvestigationReport */
         InvestigationReport: {
+            agent?: components["schemas"]["AgentDetails"] | null;
             /** Case Ref */
             case_ref?: string | null;
             /** Entities */
@@ -1122,6 +1374,8 @@ export interface components {
             findings?: components["schemas"]["Finding"][];
             /** Hypotheses */
             hypotheses: string[];
+            /** Knowledge */
+            knowledge?: components["schemas"]["RelatedKnowledge"][];
             /** Limitations */
             limitations?: string[];
             /** Pending Actions */
@@ -1132,8 +1386,6 @@ export interface components {
             proposed_actions?: components["schemas"]["ProposedAction"][];
             /** Recommended Actions */
             recommended_actions: string[];
-            /** References */
-            references?: components["schemas"]["KnowledgeReference"][];
             /** Score */
             score?: number | null;
             /** Severity */
@@ -1177,6 +1429,8 @@ export interface components {
             mode: "engine" | "agent";
             /** Open Case */
             open_case: boolean;
+            /** Planner */
+            planner: string | null;
             /** Request */
             request: string;
             /** Score */
@@ -1197,31 +1451,110 @@ export interface components {
             /** Verdict */
             verdict: ("benign" | "suspicious" | "malicious" | "inconclusive") | null;
         };
-        /**
-         * KnowledgeReference
-         * @description Retrieved background reading (RAG). Not evidence about the case.
-         */
-        KnowledgeReference: {
+        /** IpAnomalies */
+        IpAnomalies: {
+            /** Anomalous Windows */
+            anomalous_windows: number;
+            /** Found */
+            found: boolean;
+            /** Interpretation */
+            interpretation: string;
+            /** Ip */
+            ip: string;
+            /** Max Anomaly Score */
+            max_anomaly_score: number | null;
+            /** Simulated */
+            simulated: boolean;
+            /** Source */
+            source: string;
+            /** Threshold */
+            threshold: number;
+            /** Windows */
+            windows: components["schemas"]["AnomalyWindow"][];
+        };
+        /** KnowledgeCitation */
+        KnowledgeCitation: {
+            /** Chunk Id */
+            chunk_id: string;
             /** Doc Id */
             doc_id: string;
             /** Path */
             path?: string | null;
-            /** Query */
-            query: string;
-            /** Score */
-            score?: number | null;
             /** Section */
             section?: string | null;
             /** Source Type */
             source_type: string;
-            /** Techniques */
-            techniques?: string[];
-            /** Text */
-            text: string;
             /** Title */
             title: string;
             /** Url */
             url?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** KnowledgePassage */
+        KnowledgePassage: {
+            citation: components["schemas"]["KnowledgeCitation"];
+            /**
+             * Kind
+             * @description Always retrieved_knowledge: reference material, not evidence.
+             */
+            kind: string;
+            /** Rank */
+            rank: number;
+            /** Score */
+            score: number;
+            /** Techniques */
+            techniques?: string[];
+            /** Text */
+            text: string;
+        };
+        /** KnowledgeSearch */
+        KnowledgeSearch: {
+            /** Count */
+            count: number;
+            /** Notice */
+            notice: string;
+            /** Query */
+            query: string;
+            /** Results */
+            results: components["schemas"]["KnowledgePassage"][];
+        };
+        /** McpServerHealth */
+        McpServerHealth: {
+            /** Calls */
+            calls: number;
+            /** Description */
+            description: string;
+            /** Error */
+            error: string | null;
+            /** Failures */
+            failures: number;
+            /** Healthy */
+            healthy: boolean;
+            /** Server */
+            server: string;
+            /** Tools */
+            tools: number;
+            /** Transport */
+            transport: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** McpTool */
+        McpTool: {
+            /** Description */
+            description: string;
+            /** Name */
+            name: string;
+            /**
+             * Permission Class
+             * @description read, case or response
+             */
+            permission_class?: string | null;
+            /** Server */
+            server: string;
+        } & {
+            [key: string]: unknown;
         };
         /** NoteCreate */
         NoteCreate: {
@@ -1261,6 +1594,25 @@ export interface components {
             requires_approval: boolean;
             /** Target */
             target: string;
+        };
+        /** RelatedKnowledge */
+        RelatedKnowledge: {
+            citation: components["schemas"]["KnowledgeCitation"];
+            /** For Technique */
+            for_technique: string;
+            /**
+             * Kind
+             * @description Always retrieved_knowledge: reference material, not evidence.
+             */
+            kind: string;
+            /** Rank */
+            rank: number;
+            /** Score */
+            score: number;
+            /** Techniques */
+            techniques?: string[];
+            /** Text */
+            text: string;
         };
         /** StepRead */
         StepRead: {
@@ -1316,6 +1668,46 @@ export interface components {
             name: string;
             /** Tactic */
             tactic: string;
+        };
+        /**
+         * ThreatIntelResult
+         * @description One indicator's (mock) threat-intelligence verdict, in one shape for every type.
+         */
+        ThreatIntelResult: {
+            /** Confidence */
+            confidence: number | null;
+            /**
+             * Details
+             * @description The tool's full answer, unmodified.
+             */
+            details: {
+                [key: string]: unknown;
+            };
+            /** Found */
+            found: boolean;
+            /**
+             * Label
+             * @example malicious
+             * @example suspicious
+             * @example unknown
+             * @example known_exploited
+             */
+            label: string;
+            /** Reason */
+            reason: string;
+            /** Simulated */
+            simulated: boolean;
+            /** Source */
+            source: string;
+            /** Tags */
+            tags?: string[];
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "ip" | "domain" | "sha256" | "cve";
+            /** Value */
+            value: string;
         };
         /** Timeline */
         Timeline: {
@@ -1528,6 +1920,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AlertRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_anomalies_api_v1_anomalies_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                include_normal?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnomalyList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    anomalies_for_ip_api_v1_anomalies_ip__ip__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ip: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IpAnomalies"];
                 };
             };
             /** @description Validation Error */
@@ -2200,6 +2655,113 @@ export interface operations {
             };
         };
     };
+    get_knowledge_document_api_v1_knowledge_documents__doc_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                doc_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_knowledge_api_v1_knowledge_search_get: {
+        parameters: {
+            query: {
+                q: string;
+                limit?: number;
+                source_type?: string | null;
+                technique?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeSearch"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mcp_servers_api_v1_mcp_servers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpServerHealth"][];
+                };
+            };
+        };
+    };
+    mcp_tools_api_v1_mcp_tools_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpTool"][];
+                };
+            };
+        };
+    };
     whoami_api_v1_me_get: {
         parameters: {
             query?: never;
@@ -2216,6 +2778,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WhoAmI"];
+                };
+            };
+        };
+    };
+    threat_intel_api_v1_threat_intel_get: {
+        parameters: {
+            query: {
+                type: "ip" | "domain" | "sha256" | "cve";
+                value: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreatIntelResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

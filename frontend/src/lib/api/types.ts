@@ -24,6 +24,8 @@ export type Timeline = Schemas["Timeline"];
 export type TimelineEntry = Schemas["TimelineEntry"];
 export type Technique = Schemas["Technique"];
 export type Health = Schemas["Health"];
+export type WhoAmI = Schemas["WhoAmI"];
+export type Role = WhoAmI["role"];
 
 export type Severity = Alert["severity"];
 export type AlertStatus = Alert["status"];
@@ -126,3 +128,16 @@ export interface InvestigationListResponse {
 }
 
 export const investigationRef = (id: number) => `INV-${id}`;
+
+export type Approval = Schemas["Approval"];
+export type ApprovalStatus = Approval["status"];
+export type ApprovalDecision = Schemas["ApprovalDecision"];
+export type CaseFile = Schemas["CaseRead"];
+export type CaseSummary = Schemas["CaseSummary"];
+export type AuditEvent = Schemas["AuditEventRead"];
+
+export const APPROVAL_STATUSES = allOf<ApprovalStatus>()(["pending", "approved", "rejected"]);
+
+/** Roles in increasing order of power, as the backend defines them. */
+export const ROLES = allOf<Role>()(["viewer", "analyst", "admin"]);
+export const hasRole = (role: Role, minimum: Role) => ROLES.indexOf(role) >= ROLES.indexOf(minimum);

@@ -1,16 +1,19 @@
 "use client";
 
 import clsx from "clsx";
-import { Bell, Bot, Briefcase, Radar } from "lucide-react";
+import { Bell, Bot, Briefcase, LayoutDashboard, Radar, ScrollText, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 /** Screens that exist so far. Later milestones add to this list. */
 export const NAV_ITEMS = [
+  { href: "/", label: "Overview", icon: LayoutDashboard, ready: true },
   { href: "/alerts", label: "Alert queue", icon: Bell, ready: true },
   { href: "/incidents", label: "Incidents", icon: Briefcase, ready: true },
   { href: "/investigations", label: "Investigations", icon: Bot, ready: true },
-  { href: "/threats", label: "Anomalies & intel", icon: Radar, ready: false },
+  { href: "/approvals", label: "Approvals", icon: ShieldCheck, ready: true },
+  { href: "/threats", label: "Anomalies & intel", icon: Radar, ready: true },
+  { href: "/audit", label: "Audit log", icon: ScrollText, ready: true },
 ] as const;
 
 /** The highlighted link follows the current URL. */
@@ -26,7 +29,8 @@ export function NavList({ pathname }: { pathname: string | null }) {
   return (
     <nav aria-label="Main" className="flex-1 space-y-0.5 p-3">
       {NAV_ITEMS.map(({ href, label, icon: Icon, ready }) => {
-        const active = pathname !== null && (pathname === href || pathname.startsWith(`${href}/`));
+        const active =
+          pathname !== null && (pathname === href || (href !== "/" && pathname.startsWith(`${href}/`)));
         if (!ready) {
           return (
             <span
