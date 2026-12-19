@@ -86,7 +86,7 @@ def main() -> int:
     assert report["knowledge"], "no knowledge references were retrieved"
     print(
         f"ok   verdict {report['verdict']} / {report['severity']}, case {report['case_ref']}, "
-        f"{report['tool_calls']} tool calls, {len(report["knowledge"])} references"
+        f"{report['tool_calls']} tool calls, {len(report['knowledge'])} references"
     )
 
     collections = json.loads(request("GET", f"{args.qdrant}/collections")[1])["result"]
