@@ -85,6 +85,8 @@ TOOL_CLASSES: dict[str, dict[str, str]] = {
         "add_evidence": CASE,
         "request_response_approval": RESPONSE,
     },
+    "sentinelx-anomaly": {"get_anomalies": READ, "score_ip_activity": READ},
+    "sentinelx-knowledge": {"search_knowledge": READ, "get_knowledge_document": READ},
 }
 
 ROLE_CLASSES = {

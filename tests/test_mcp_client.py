@@ -96,7 +96,7 @@ class LiveManagerTests(unittest.TestCase):
             async with MCPConnectionManager() as manager:
                 health = {h["server"]: h for h in manager.health()}
                 self.assertTrue(all(h["healthy"] for h in health.values()), health)
-                self.assertEqual(sum(h["tools"] for h in health.values()), 37)
+                self.assertEqual(sum(h["tools"] for h in health.values()), 41)
                 ok = await manager.call("correlate_ip_activity", {"ip": "203.0.113.45"}, "agent")
                 self.assertTrue(ok.success, ok.error)
                 self.assertEqual(ok.result["users"]["jsmith"]["failure"], 40)
