@@ -58,29 +58,42 @@ def get_network_activity_by_ip(ip: str) -> dict:
                 "No flows involve this IP in the lab data; this does not mean the IP is safe."
             ),
         }
-    peers = Counter(
-        (f["dst_ip"] if f["src_ip"] == ip else f["src_ip"], f["dst_port"], f["protocol"])
-        for f in flows
+    stats: dict[tuple, dict] = {}
+    for f in flows:
+        outbound = f["src_ip"] == ip
+        key = (f["dst_ip"] if outbound else f["src_ip"], f["dst_port"], f["protocol"])
+        row = stats.setdefault(key, {"flows": 0, "bytes_sent_by_ip": 0, "bytes_received_by_ip": 0})
+        row["flows"] += 1
+        row["bytes_sent_by_ip"] += f["bytes_out"] if outbound else f["bytes_in"]
+        row["bytes_received_by_ip"] += f["bytes_in"] if outbound else f["bytes_out"]
+    by_flows = sorted(stats, key=lambda k: stats[k]["flows"], reverse=True)
+    by_bytes = sorted(
+        stats,
+        key=lambda k: stats[k]["bytes_sent_by_ip"] + stats[k]["bytes_received_by_ip"],
+        reverse=True,
     )
-    (top_peer, top_port, top_protocol), _ = peers.most_common(1)[0]
+    (top_peer, top_port, top_protocol) = by_flows[0]
+    shown = list(dict.fromkeys(by_bytes[:8] + by_flows[:8]))
     activity = {
         "connection_count": len(flows),
         "outbound": sum(1 for f in flows if f["src_ip"] == ip),
         "inbound": sum(1 for f in flows if f["dst_ip"] == ip),
-        "bytes_sent_by_ip": sum(
-            f["bytes_out"] if f["src_ip"] == ip else f["bytes_in"] for f in flows
-        ),
-        "bytes_received_by_ip": sum(
-            f["bytes_in"] if f["src_ip"] == ip else f["bytes_out"] for f in flows
-        ),
+        "bytes_sent_by_ip": sum(r["bytes_sent_by_ip"] for r in stats.values()),
+        "bytes_received_by_ip": sum(r["bytes_received_by_ip"] for r in stats.values()),
         "first_seen": flows[0]["timestamp"],
         "last_seen": flows[-1]["timestamp"],
         "destination_host": _name(top_peer) or top_peer,
         "destination_port": top_port,
         "protocol": top_protocol,
         "peers": [
-            {"ip": peer, "host": _name(peer), "port": port, "protocol": proto, "flows": count}
-            for (peer, port, proto), count in peers.most_common(10)
+            {
+                "ip": peer,
+                "host": _name(peer),
+                "port": port,
+                "protocol": proto,
+                **stats[(peer, port, proto)],
+            }
+            for (peer, port, proto) in shown
         ],
         "observation": "Computed from simulated flow records, not live network telemetry.",
     }
