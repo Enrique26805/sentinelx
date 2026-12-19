@@ -13,10 +13,13 @@
   note to an incident, change its status, start an investigation and watch it
   stream live until the report appears, approve an action, look up a CVE and
   search the knowledge base. They also open every screen in the sidebar.
-- **Automated accessibility checks** with axe-core on seven key screens. The
-  first run led to real fixes: lighter secondary text and a darker button
-  colour for WCAG AA contrast, no faded rows, and chart bars that screen
-  readers can read.
+- **Automated accessibility checks** with axe-core on seven key screens. They
+  led to real fixes: lighter secondary text and a darker button colour for
+  WCAG AA contrast, no faded rows, chart bars that screen readers can read,
+  and filter links that use valid ARIA.
+- **A real bug found by the browser tests**: in a production build, a new
+  investigation started in mock mode never went live. See "The bug the
+  browser tests caught" below.
 
 ## Key ideas
 
@@ -72,6 +75,20 @@ note, an approval) affect later tests. The suite runs in order on one worker,
 and each test is written to work whatever ran before: the approval test
 picks whichever action is first, and the note test uses a unique text.
 
+### The bug the browser tests caught
+
+The first CI run failed the live-investigation test: the page opened, but no
+steps ever arrived. Every unit test passed. The cause: Next.js loaded the mock
+module twice in the production server, once for pages and Server Actions and
+once for the Route Handler that streams events. Each copy had its own
+in-memory store, so the stream asked a store that had never heard of the new
+investigation and answered 404.
+
+The fix keeps one store per process on `globalThis`
+(`lib/api/mock/mockApi.ts`). It only affected mock mode: with the real
+backend, both sides ask the same API. This is the kind of integration problem
+only an end-to-end test in a production-like build can catch.
+
 ### Accessibility, automated and not
 
 axe-core checks rules from WCAG (the Web Content Accessibility Guidelines):
@@ -85,7 +102,9 @@ ARIA attributes must be valid. Fixes this milestone made:
 - closed alerts were faded with opacity, which also faded their text below
   the contrast limit; they now use the secondary text colour instead;
 - the chart's bars were keyboard-focusable but hidden from screen readers.
-  Each bar now has a label like "Wed 07: 7 alerts".
+  Each bar now has a label like "Wed 07: 7 alerts";
+- filter links used `aria-pressed`, which is only valid on buttons. Links now
+  mark the active filter with `aria-current`. axe flagged this one.
 
 Automated checks find perhaps a third of real problems. Using the screens
 with only a keyboard, and with a screen reader, is still worth doing by hand.
@@ -121,7 +140,9 @@ The "Full stack in Docker Compose" job builds this image and runs the smoke
 test against it.
 
 I couldn't run a browser or Docker on the machine I worked on, so the first
-real run of these tests was in CI.
+real run of these tests was in CI. That run passed 16 of 19 and found the
+three problems described above. After the fixes, all browser tests,
+accessibility checks and the Compose stack with the new image pass in CI.
 
 ## Knowledge check
 

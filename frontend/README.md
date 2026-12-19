@@ -71,8 +71,18 @@ SENTINELX_IT_API_URL=http://127.0.0.1:8000 npm test
 npm run lint       # ESLint
 npm run typecheck  # TypeScript, without building
 npm test           # Vitest unit and component tests
-npm run build      # production build
+npm run build      # production build (a standalone server in .next/standalone)
 ```
+
+Browser tests (Playwright) and accessibility checks (axe-core) run in CI too.
+Locally, after `npm run build`:
+
+```shell
+npx playwright install chromium   # once
+npm run test:e2e
+```
+
+`npm start` runs the production build the same way the Docker image does.
 
 ## Layout
 
