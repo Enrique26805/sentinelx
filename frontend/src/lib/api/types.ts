@@ -141,3 +141,11 @@ export const APPROVAL_STATUSES = allOf<ApprovalStatus>()(["pending", "approved",
 /** Roles in increasing order of power, as the backend defines them. */
 export const ROLES = allOf<Role>()(["viewer", "analyst", "admin"]);
 export const hasRole = (role: Role, minimum: Role) => ROLES.indexOf(role) >= ROLES.indexOf(minimum);
+
+export type KnowledgeSearch = Schemas["KnowledgeSearch"];
+export type KnowledgePassage = Schemas["KnowledgePassage"];
+export type RelatedKnowledge = Schemas["RelatedKnowledge"];
+export type AgentDetails = Schemas["AgentDetails"];
+export type McpServerHealth = Schemas["McpServerHealth"];
+export type McpTool = Schemas["McpTool"];
+export type Planner = NonNullable<InvestigationCreate["planner"]>;

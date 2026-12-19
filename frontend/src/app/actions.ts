@@ -94,6 +94,7 @@ export async function startInvestigation(
   const targetUser = String(formData.get("target_user") ?? "").trim();
   const incidentRaw = String(formData.get("incident_id") ?? "").trim();
   const mode = formData.get("mode") === "agent" ? "agent" : "engine";
+  const planner = mode === "agent" ? (formData.get("planner") === "ollama" ? "ollama" : "heuristic") : null;
 
   if (!request && !targetIp && !targetUser) {
     return { error: "Give a target IP, a username, or describe what to investigate." };
@@ -115,6 +116,7 @@ export async function startInvestigation(
       target_user: targetUser || null,
       incident_id: incidentRaw ? Number(incidentRaw) : null,
       open_case: formData.get("open_case") === "on",
+      planner,
     });
     id = investigation.id;
   } catch (error) {

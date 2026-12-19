@@ -50,6 +50,16 @@ describe("startInvestigation (Server Action)", () => {
       target_user: "jsmith",
       incident_id: 2001,
       open_case: false,
+      planner: null,
     });
+  });
+});
+
+describe("startInvestigation planner", () => {
+  it("sends the chosen planner in agent mode only", async () => {
+    await startInvestigation({ error: null }, form({ target_ip: "203.0.113.77", mode: "agent", planner: "ollama" })).catch(
+      () => {},
+    );
+    expect(startInvestigationApi).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "agent", planner: "ollama" }));
   });
 });

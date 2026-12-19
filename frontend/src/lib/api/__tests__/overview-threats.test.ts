@@ -3,7 +3,7 @@ import { createHttpApi } from "../http";
 import { MOCK_ALERTS } from "../mock/alerts";
 import { MOCK_ANOMALIES, mockLookup } from "../mock/threats";
 import { alertsPerDay, kpis, tacticCounts, topEntities } from "../overview";
-import { normalizeIntel, validateIndicator } from "../threats";
+import { intelExtras, normalizeIntel, validateIndicator } from "../threats";
 
 describe("overview numbers", () => {
   it("counts alerts per UTC day for the week ending on the newest alert", () => {
@@ -50,7 +50,7 @@ describe("threat intelligence", () => {
     expect(mockLookup("ip", "203.0.113.150")).toMatchObject({ found: true, label: "malicious", confidence: 95 });
     const cve = mockLookup("cve", "cve-2021-44228");
     expect(cve).toMatchObject({ found: true, label: "known_exploited" });
-    expect(cve.extra.product).toBe("Log4j2");
+    expect(intelExtras(cve).product).toBe("Log4j2");
   });
 
   it("never calls an unknown indicator safe", () => {
@@ -62,7 +62,7 @@ describe("threat intelligence", () => {
 
   it("keeps extra fields the source sends", () => {
     const r = normalizeIntel("domain", "x.example", { found: true, label: "malicious", resolves_to: "203.0.113.150" });
-    expect(r.extra).toEqual({ resolves_to: "203.0.113.150" });
+    expect(intelExtras(r)).toEqual({ resolves_to: "203.0.113.150" });
   });
 
   it("treats a backend without these endpoints as 'not offered' (null)", async () => {

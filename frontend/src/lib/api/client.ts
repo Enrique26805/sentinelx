@@ -7,6 +7,9 @@
  */
 
 import type {
+  KnowledgeSearch,
+  McpServerHealth,
+  McpTool,
   Approval,
   ApprovalDecision,
   AuditEvent,
@@ -61,4 +64,10 @@ export interface SentinelApi {
   getCase(id: string): Promise<CaseFile | null>;
   /** The audit log, newest first, or null if this identity may not read it (admins only). */
   listAudit(limit?: number): Promise<AuditEvent[] | null>;
+  /** Search the security knowledge base (RAG). Results are reference material, not evidence. */
+  searchKnowledge(query: string, limit?: number): Promise<KnowledgeSearch | null>;
+  /** Health and usage of each MCP server the backend connects to. */
+  listMcpServers(): Promise<McpServerHealth[] | null>;
+  /** Every MCP tool with its permission class (read, case or response). */
+  listMcpTools(): Promise<McpTool[] | null>;
 }

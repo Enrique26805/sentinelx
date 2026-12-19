@@ -4,6 +4,7 @@ import type { IncidentQuery } from "../types";
 import { MOCK_AS_OF } from "./alerts";
 import { MockStore } from "./store";
 import { MOCK_ANOMALIES, mockLookup } from "./threats";
+import { MOCK_MCP_SERVERS, MOCK_MCP_TOOLS, mockSearchKnowledge } from "./knowledge";
 
 /** Filter incidents the way the list page needs (the API does one value at a time). */
 export function filterIncidents<T extends { status: string; severity: string }>(
@@ -91,6 +92,15 @@ export function createMockApi(store = new MockStore()): SentinelApi {
     },
     async listAudit(limit) {
       return store.auditLog(limit);
+    },
+    async searchKnowledge(query, limit) {
+      return mockSearchKnowledge(query, limit);
+    },
+    async listMcpServers() {
+      return structuredClone(MOCK_MCP_SERVERS);
+    },
+    async listMcpTools() {
+      return structuredClone(MOCK_MCP_TOOLS);
     },
   };
 }

@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { KnowledgeResults } from "@/components/knowledge/KnowledgeResults";
+import { KnowledgeSearchForm } from "@/components/knowledge/KnowledgeSearchForm";
 import { AnomalyTable } from "@/components/threats/AnomalyTable";
 import { IntelLookupForm, IntelResultCard } from "@/components/threats/IntelLookup";
 import { Card } from "@/components/ui/Card";
@@ -10,20 +12,26 @@ import { getApi } from "@/lib/api";
 import { EXAMPLE_INDICATORS } from "@/lib/api/mock/threats";
 import { INDICATOR_TYPES, validateIndicator, type IndicatorType } from "@/lib/api/threats";
 
-export const metadata: Metadata = { title: "Anomalies & threat intel" };
+export const metadata: Metadata = { title: "Anomalies, intel & knowledge" };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export default function ThreatsPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <>
-      <PageHeader title="Anomalies & threat intel" subtitle="What the anomaly model flagged, and what intelligence says about an indicator" />
+      <PageHeader
+        title="Anomalies, intel & knowledge"
+        subtitle="What the anomaly model flagged, what intelligence says about an indicator, and what the playbooks say"
+      />
       <main className="space-y-5 p-6">
         <Suspense fallback={<Skeleton className="h-48 w-full rounded-lg" />}>
           <Lookup searchParams={searchParams} />
         </Suspense>
         <Suspense fallback={<Skeleton className="h-96 w-full rounded-lg" />}>
           <Anomalies />
+        </Suspense>
+        <Suspense fallback={<Skeleton className="h-48 w-full rounded-lg" />}>
+          <Knowledge searchParams={searchParams} />
         </Suspense>
       </main>
     </>
@@ -97,8 +105,56 @@ async function Anomalies() {
       bodyClassName="p-0"
       actions={<span className="text-xs text-ink-3">Threshold {report.threshold.toFixed(3)}</span>}
     >
-      <p className="border-b border-line px-4 py-3 text-sm text-ink-2">{report.interpretation}</p>
+      <div className="space-y-1 border-b border-line px-4 py-3">
+        <p className="text-sm text-ink-2">{report.interpretation}</p>
+        {report.model_card ? <ModelCard card={report.model_card} /> : null}
+      </div>
       <AnomalyTable report={report} />
+    </Card>
+  );
+}
+
+/** A short description of the model, so the scores can be judged. */
+function ModelCard({ card }: { card: Record<string, unknown> }) {
+  const features = Array.isArray(card.feature_names) ? card.feature_names.length : null;
+  const parts = [
+    typeof card.model === "string" ? card.model : null,
+    typeof card.window === "string" ? `one window = ${card.window}` : null,
+    typeof card.training_windows === "number" ? `trained on ${card.training_windows} windows` : null,
+    features ? `${features} features` : null,
+  ].filter(Boolean);
+  return <p className="text-xs text-ink-3">Model: {parts.join(" · ")}</p>;
+}
+
+async function Knowledge({ searchParams }: { searchParams: SearchParams }) {
+  const q = (await searchParams).q;
+  const query = typeof q === "string" ? q.trim().slice(0, 300) : "";
+  const api = await getApi();
+  const result = query ? await api.searchKnowledge(query, 6) : undefined;
+  return (
+    <Card title="Security knowledge (RAG)">
+      <div className="space-y-4">
+        <KnowledgeSearchForm query={query} />
+        {result === null ? <NotOffered what="knowledge search" /> : null}
+        {result && result.count === 0 ? <p className="text-sm text-ink-3">No passages matched.</p> : null}
+        {result && result.count > 0 ? <KnowledgeResults passages={result.results} notice={result.notice} /> : null}
+        {!query ? (
+          <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
+            Try:
+            {["How do I respond to password spraying?", "encoded powershell", "data exfiltration to cloud storage"].map(
+              (example) => (
+                <Link
+                  key={example}
+                  href={`/threats?q=${encodeURIComponent(example)}`}
+                  className="rounded border border-line px-1.5 py-0.5 text-ink-2 hover:border-accent/60"
+                >
+                  {example}
+                </Link>
+              ),
+            )}
+          </div>
+        ) : null}
+      </div>
     </Card>
   );
 }
