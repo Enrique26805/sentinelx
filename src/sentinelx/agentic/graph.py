@@ -32,9 +32,12 @@ from dataclasses import dataclass, field
 from typing import Any, TypedDict
 
 from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.errors import GraphBubbleUp
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
+from opentelemetry.trace import get_current_span
 
+from sentinelx import telemetry
 from sentinelx.agentic.grounding import check, deterministic_narrative
 from sentinelx.agentic.planners import HeuristicPlanner, PlanningContext, call_key
 from sentinelx.investigation.engine import (
@@ -99,6 +102,33 @@ class AgentRun:
         }
 
 
+def _traced(name: str, node: Callable[[AgentState], Awaitable[dict[str, Any]]]):
+    """Run a graph node inside its own span, `agent.<name>`.
+
+    Nodes add their own attributes (the tool chosen, the verdict...) to the
+    current span. LangGraph pauses for human approval by *raising* an
+    interrupt; that is normal control flow, so it is recorded as an event,
+    not as an error.
+    """
+
+    async def wrapper(state: AgentState) -> dict[str, Any]:
+        with telemetry.tracer.start_as_current_span(
+            f"agent.{name}", record_exception=False, set_status_on_exception=False
+        ) as span:
+            try:
+                return await node(state)
+            except GraphBubbleUp:
+                span.add_event("agent.paused_for_approval")
+                raise
+            except Exception as error:
+                span.record_exception(error)
+                telemetry.mark_error(span, f"{type(error).__name__}: {error}")
+                raise
+
+    wrapper.__name__ = node.__name__
+    return wrapper
+
+
 def _leads(seeds: list[dict], evidence: list[dict]) -> list[dict[str, str]]:
     """Indicators seen in results that the agent has not looked up yet."""
     looked_up = {(s["type"], s["value"]) for s in seeds}
@@ -157,6 +187,7 @@ def build_agent_graph(
         }
         if not seeds:
             update["finish_reason"] = "no_indicators"
+        get_current_span().set_attribute("sentinelx.agent.seeds", len(seeds))
         return update
 
     async def plan(state: AgentState) -> dict[str, Any]:
@@ -184,8 +215,17 @@ def build_agent_graph(
             "rationale": decision.rationale,
             "planning_ms": round((time.perf_counter() - started) * 1000, 1),
         }
+        span = get_current_span()
+        span.set_attributes(
+            {
+                "sentinelx.agent.step": step["step"],
+                "sentinelx.agent.planner": step["planner"],
+                "sentinelx.agent.proposed_tool": decision.tool or "finish",
+            }
+        )
         if decision.tool is None:
             step["outcome"] = "finish"
+            span.set_attribute("sentinelx.agent.outcome", "finish")
             await emit("decision", step)
             return {
                 "next_call": None,
@@ -206,6 +246,9 @@ def build_agent_graph(
                 problem = str(error)
         if problem:
             step["outcome"] = f"rejected: {problem}"
+            span.set_attributes(
+                {"sentinelx.agent.outcome": "rejected", "sentinelx.agent.problem": problem}
+            )
             invalid = state["invalid_in_a_row"] + 1
             await emit("decision", step)
             return {
@@ -215,6 +258,7 @@ def build_agent_graph(
                 "trace": [*state["trace"], step],
             }
         step["outcome"] = "accepted"
+        span.set_attribute("sentinelx.agent.outcome", "accepted")
         await emit("decision", step)
         return {
             "next_call": {"tool": decision.tool, "arguments": decision.arguments},
@@ -240,6 +284,13 @@ def build_agent_graph(
         evidence.summary = summarise(evidence)
         evidence.record_ids, evidence.observed_from, evidence.observed_to = _records(evidence)
         row = evidence.model_dump()
+        get_current_span().set_attributes(
+            {
+                "gen_ai.tool.name": tool,
+                "sentinelx.evidence.id": row["id"],
+                "sentinelx.evidence.success": success,
+            }
+        )
         await emit(
             "evidence",
             {
@@ -272,6 +323,14 @@ def build_agent_graph(
             limitations=limitations,
         )
         result.references = await retrieve_references(call, result)
+        get_current_span().set_attributes(
+            {
+                "sentinelx.verdict": result.verdict,
+                "sentinelx.severity": result.severity,
+                "sentinelx.score": result.score,
+                "sentinelx.findings": len(result.findings),
+            }
+        )
         await emit(
             "assessed",
             {"verdict": result.verdict, "severity": result.severity, "score": result.score},
@@ -310,6 +369,9 @@ def build_agent_graph(
                 narrative, source = llm_text, "llm"
         final = check(narrative, state["evidence"], techniques, findings)
         grounding["final"] = final.to_dict()
+        get_current_span().set_attributes(
+            {"sentinelx.narrative.source": source, "sentinelx.narrative.grounded": final.ok}
+        )
         await emit("concluded", {"verdict": assessment["verdict"], "narrative_source": source})
         return {"narrative": narrative, "grounding": {**grounding, "source": source}}
 
@@ -322,12 +384,12 @@ def build_agent_graph(
         return "assess" if state.get("finish_reason") else "plan"
 
     graph = StateGraph(AgentState)
-    graph.add_node("intake", intake)
-    graph.add_node("plan", plan)
-    graph.add_node("act", act)
-    graph.add_node("assess", assess)
-    graph.add_node("approve", approve)
-    graph.add_node("report", report)
+    graph.add_node("intake", _traced("intake", intake))
+    graph.add_node("plan", _traced("plan", plan))
+    graph.add_node("act", _traced("act", act))
+    graph.add_node("assess", _traced("assess", assess))
+    graph.add_node("approve", _traced("approve", approve))
+    graph.add_node("report", _traced("report", report))
     graph.add_edge(START, "intake")
     graph.add_conditional_edges("intake", after_intake, {"plan": "plan", "end": END})
     graph.add_conditional_edges(
@@ -386,6 +448,49 @@ async def run_agent(
     status "awaiting_approval".
     """
     planner = planner or HeuristicPlanner()
+    with telemetry.tracer.start_as_current_span(
+        "agent.run",
+        attributes={
+            "sentinelx.agent.planner": planner.name,
+            "sentinelx.agent.approval_mode": approval_mode,
+            "sentinelx.agent.max_tool_calls": max_tool_calls,
+        },
+    ) as span:
+        run = await _run_agent(
+            request,
+            call,
+            catalog,
+            planner=planner,
+            host_map=host_map,
+            max_tool_calls=max_tool_calls,
+            approval_mode=approval_mode,
+            approver=approver,
+            progress=progress,
+        )
+        span.set_attributes(
+            {
+                "sentinelx.agent.status": run.status,
+                "sentinelx.agent.finish_reason": run.finish_reason or "none",
+                "sentinelx.agent.tool_calls": sum(1 for s in run.trace if "evidence_id" in s),
+            }
+        )
+        if run.assessment is not None:
+            span.set_attribute("sentinelx.verdict", run.assessment.verdict)
+        return run
+
+
+async def _run_agent(
+    request: str,
+    call: ToolCaller,
+    catalog: list[dict[str, Any]],
+    *,
+    planner,
+    host_map: dict[str, str] | None,
+    max_tool_calls: int,
+    approval_mode: str,
+    approver,
+    progress,
+) -> AgentRun:
     started = time.perf_counter()
     graph = build_agent_graph(
         planner,

@@ -16,20 +16,43 @@ What the manager does:
      tool's JSON schema;
   4. applies a timeout to every call, retries once after a reconnect if the
      connection broke, and writes an audit record with the duration.
+
+Phase 10 additions:
+  - transports: a server is reached over stdio (child process) or Streamable
+    HTTP with an OAuth token (ServerSpec.transport == "http");
+  - progress: call(..., on_progress=...) receives the server's
+    notifications/progress while a slow tool runs;
+  - cancellation: if a call times out or the caller cancels its task, the SDK
+    tells the server (notifications/cancelled, or closing the HTTP stream) so
+    the server stops working on it; the manager audits it as cancelled;
+  - elicitation: a server may ask the person a question mid-call. The manager
+    only advertises that it can answer if an elicitation_handler was given;
+    otherwise servers fall back to their safe default.
 """
 
 import asyncio
+import contextlib
 import json
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
 from mcp import ClientSession, types
 from mcp.client.stdio import StdioServerParameters, stdio_client
+from mcp.client.streamable_http import streamable_http_client
+from opentelemetry import trace
 
+from sentinelx import telemetry
+from sentinelx.mcp_auth.client import oauth_http_client
 from sentinelx.mcp_client.audit import write_audit
 from sentinelx.mcp_client.policy import ToolPolicy
-from sentinelx.mcp_client.registry import DEFAULT_SERVERS, ServerSpec
+from sentinelx.mcp_client.registry import ServerSpec, configured_servers
+
+# (progress, total, message) -> None
+ProgressHandler = Callable[[float, float | None, str | None], Awaitable[None]]
+# (server, message, JSON schema) -> the answer's fields, or None to decline
+ElicitationHandler = Callable[[str, str, dict[str, Any]], Awaitable[dict[str, Any] | None]]
 
 CONNECT_TIMEOUT = 30.0
 CALL_TIMEOUT = 20.0
@@ -67,6 +90,7 @@ class ToolCallResult:
     denied: bool = False
     duration_ms: float = 0.0
     needs_human_approval: bool = False
+    progress_updates: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -78,6 +102,7 @@ class ToolCallResult:
             "error": self.error,
             "denied": self.denied,
             "duration_ms": self.duration_ms,
+            "progress_updates": self.progress_updates,
         }
 
 
@@ -147,13 +172,16 @@ def format_result(result: types.CallToolResult) -> Any:
 class MCPConnectionManager:
     def __init__(
         self,
-        servers: tuple[ServerSpec, ...] = DEFAULT_SERVERS,
+        servers: tuple[ServerSpec, ...] | None = None,
         policy: ToolPolicy | None = None,
         call_timeout: float = CALL_TIMEOUT,
         connect_timeout: float = CONNECT_TIMEOUT,
         errlog=None,
+        elicitation_handler: ElicitationHandler | None = None,
     ):
+        servers = servers if servers is not None else configured_servers()
         self.states = {spec.name: ServerState(spec) for spec in servers}
+        self.elicitation_handler = elicitation_handler
         self.policy = policy or ToolPolicy()
         self.call_timeout = call_timeout
         self.connect_timeout = connect_timeout
@@ -169,11 +197,22 @@ class MCPConnectionManager:
         await self.close()
 
     async def connect_all(self) -> None:
-        for state in self.states.values():
-            await self._connect(state)
-            if state.spec.required and not state.healthy:
-                await self.close()
-                raise ConnectionError(f"Required server {state.spec.name} failed: {state.error}")
+        with telemetry.tracer.start_as_current_span("mcp.connect_all") as span:
+            for state in self.states.values():
+                await self._connect(state)
+                if state.spec.required and not state.healthy:
+                    await self.close()
+                    telemetry.mark_error(span, f"Required server {state.spec.name} failed")
+                    raise ConnectionError(
+                        f"Required server {state.spec.name} failed: {state.error}"
+                    )
+            healthy = [name for name, s in self.states.items() if s.healthy]
+            span.set_attributes(
+                {
+                    "sentinelx.mcp.servers_healthy": healthy,
+                    "sentinelx.mcp.servers_unhealthy": sorted(set(self.states) - set(healthy)),
+                }
+            )
 
     async def _connect(self, state: ServerState) -> None:
         """Start the server in its own background task and wait until it is ready.
@@ -197,13 +236,73 @@ class MCPConnectionManager:
                 {"event": "server_connect_failed", "server": state.spec.name, "error": state.error}
             )
 
-    async def _serve(self, state: ServerState, ready: asyncio.Event, stop: asyncio.Event) -> None:
-        try:
-            command, args = state.spec.stdio_command()
-            params = StdioServerParameters(command=command, args=args, env=state.spec.child_env())
+    @contextlib.asynccontextmanager
+    async def _transport(self, spec: ServerSpec):
+        """Open the byte pipe to one server: a child process or an HTTP endpoint."""
+        if spec.transport == "stdio":
+            command, args = spec.stdio_command()
+            params = StdioServerParameters(command=command, args=args, env=spec.child_env())
             kwargs = {"errlog": self.errlog} if self.errlog is not None else {}
             async with stdio_client(params, **kwargs) as (read, write):
-                async with ClientSession(read, write) as session:
+                yield read, write
+        elif spec.transport == "http":
+            if not spec.url:
+                raise ValueError(f"{spec.name} has transport=http but no url.")
+            credentials = spec.oauth_credentials() if spec.oauth_issuer else None
+            if spec.oauth_issuer and credentials is None:
+                raise ValueError("Set SENTINELX_OAUTH_CLIENT_SECRET to reach OAuth servers.")
+            if credentials is not None:
+                client = oauth_http_client(
+                    spec.url,
+                    issuer=spec.oauth_issuer,
+                    client_id=credentials[0],
+                    client_secret=credentials[1],
+                    scope=spec.oauth_scope,
+                )
+            else:
+                client = None  # an unauthenticated HTTP server (e.g. a local test)
+            async with contextlib.AsyncExitStack() as stack:
+                if client is not None:
+                    await stack.enter_async_context(client)
+                read, write = await stack.enter_async_context(
+                    streamable_http_client(spec.url, http_client=client)
+                )
+                yield read, write
+        else:
+            raise ValueError(f"Unknown transport {spec.transport!r} for {spec.name}.")
+
+    def _elicitation_callback(self, server: str):
+        """Adapt our simple handler to the SDK's elicitation callback, with an audit trail."""
+        handler = self.elicitation_handler
+        if handler is None:
+            return None  # not advertised: servers must not expect answers from us
+
+        async def callback(context, params: types.ElicitRequestParams):
+            schema = getattr(params, "requested_schema", None)
+            if schema is None:  # URL-mode elicitation (open a web page): not supported here
+                write_audit({"event": "elicitation", "server": server, "action": "decline"})
+                return types.ElicitResult(action="decline")
+            try:
+                answer = await handler(server, params.message, schema)
+            except Exception:  # noqa: BLE001 - a broken handler must not hang the server
+                answer, action = None, "cancel"
+            else:
+                action = "accept" if answer is not None else "decline"
+            record = {"event": "elicitation", "server": server, "action": action}
+            write_audit(record)
+            self.trace.append({**record, "message": params.message})
+            return types.ElicitResult(action=action, content=answer)
+
+        return callback
+
+    async def _serve(self, state: ServerState, ready: asyncio.Event, stop: asyncio.Event) -> None:
+        try:
+            async with self._transport(state.spec) as (read, write):
+                async with ClientSession(
+                    read,
+                    write,
+                    elicitation_callback=self._elicitation_callback(state.spec.name),
+                ) as session:
                     init = await asyncio.wait_for(session.initialize(), self.connect_timeout)
                     await self._discover(state, session, init)
                     state.session = session
@@ -281,6 +380,10 @@ class MCPConnectionManager:
         await self._connect(state)
         state.last_reconnect_failure = None if state.healthy else time.time()
         write_audit({"event": "server_reconnected", "server": server, "healthy": state.healthy})
+        # Shows up as a marker on the tool-call span that triggered the reconnect.
+        trace.get_current_span().add_event(
+            "mcp.server_reconnected", {"sentinelx.mcp.server": server, "healthy": state.healthy}
+        )
         return state.healthy
 
     # ----- discovery --------------------------------------------------------
@@ -354,13 +457,72 @@ class MCPConnectionManager:
         return "\n".join(getattr(m.content, "text", "") for m in result.messages)
 
     # ----- calling tools ------------------------------------------------------
-    async def call(self, tool: str, arguments: dict[str, Any] | None, role: str) -> ToolCallResult:
+    async def call(
+        self,
+        tool: str,
+        arguments: dict[str, Any] | None,
+        role: str,
+        on_progress: ProgressHandler | None = None,
+    ) -> ToolCallResult:
+        """Run one tool call, traced as a span and counted in the tool-call metrics.
+
+        The span wraps everything SentinelX adds around the MCP request (policy,
+        schema check, reconnect and retry). The MCP SDK opens its own client span
+        for the request itself inside it, and passes the trace on to the server.
+        Argument *names* are recorded, never their values.
+        """
+        attributes = {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": tool,
+            "sentinelx.role": role,
+        }
+        if isinstance(arguments, dict):
+            attributes["sentinelx.tool.argument_names"] = sorted(arguments)
+        with telemetry.tracer.start_as_current_span(
+            f"mcp.tool_call {tool}", attributes=attributes
+        ) as span:
+            result = await self._call(tool, arguments, role, on_progress)
+            outcome = "denied" if result.denied else ("ok" if result.success else "error")
+            span.set_attributes(
+                {
+                    "sentinelx.mcp.server": result.server or "none",
+                    "sentinelx.tool.outcome": outcome,
+                    "sentinelx.tool.duration_ms": result.duration_ms,
+                }
+            )
+            if not result.success:
+                telemetry.mark_error(span, (result.error or "")[:200])
+        labels = {
+            "sentinelx.mcp.server": result.server or "none",
+            "gen_ai.tool.name": tool,
+            "sentinelx.role": role,
+            "sentinelx.tool.outcome": outcome,
+        }
+        telemetry.tool_calls.add(1, labels)
+        telemetry.tool_call_duration.record(result.duration_ms, labels)
+        return result
+
+    async def _call(
+        self,
+        tool: str,
+        arguments: dict[str, Any] | None,
+        role: str,
+        on_progress: ProgressHandler | None = None,
+    ) -> ToolCallResult:
         arguments = arguments if arguments is not None else {}
         server = self.owner(tool)
         started = time.perf_counter()
+        progress_updates = 0
+
+        async def progress(value: float, total: float | None, message: str | None) -> None:
+            nonlocal progress_updates
+            progress_updates += 1
+            if on_progress is not None:
+                await on_progress(value, total, message)
 
         def finish(result: ToolCallResult, event: str) -> ToolCallResult:
             result.duration_ms = round((time.perf_counter() - started) * 1000, 1)
+            result.progress_updates = progress_updates
             record = {
                 "event": event,
                 "role": role,
@@ -370,6 +532,7 @@ class MCPConnectionManager:
                 "success": result.success,
                 "duration_ms": result.duration_ms,
                 "error": result.error,
+                "progress_updates": progress_updates,
             }
             write_audit(record)
             self.trace.append(record)
@@ -418,10 +581,22 @@ class MCPConnectionManager:
                     )
             try:
                 state.calls += 1
+                # Passing a progress callback makes the SDK put a progressToken in
+                # the request, which is the server's permission to send progress.
                 raw = await asyncio.wait_for(
-                    state.session.call_tool(tool, arguments), self.call_timeout
+                    state.session.call_tool(tool, arguments, progress_callback=progress),
+                    self.call_timeout,
                 )
+            except asyncio.CancelledError:
+                # The caller gave up (e.g. a user stopped the investigation). The
+                # SDK has already told the server to stop; record it and re-raise.
+                finish(
+                    ToolCallResult(tool, server, arguments, False, error="Cancelled by caller."),
+                    "tool_call_cancelled",
+                )
+                raise
             except TimeoutError:
+                # wait_for cancelled the request, which also cancels it on the server.
                 state.failures += 1
                 return finish(
                     ToolCallResult(

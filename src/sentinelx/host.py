@@ -15,6 +15,7 @@ from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
 from sentinelx.agent import run_investigation
+from sentinelx.telemetry import configure_telemetry
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SERVER_SCRIPTS = {
@@ -627,6 +628,8 @@ def main() -> int:
         help='tool arguments as a JSON object, e.g. \'{"hostname": "WS-001"}\'',
     )
     args = parser.parse_args()
+    # Tracing for CLI runs, when SENTINELX_OTEL_ENABLED is set (a no-op otherwise).
+    configure_telemetry("sentinelx-cli")
 
     if args.create_case and args.investigate is None:
         parser.error("--create-case only works with --investigate.")

@@ -11,6 +11,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from sentinelx import telemetry
 from sentinelx.backend.api import access, alerts, cases, health, incidents, intel, investigations
 from sentinelx.backend.config import Settings, get_settings
 from sentinelx.backend.db import make_engine, make_session_factory
@@ -33,6 +34,11 @@ def create_app(
     gateway: Gateway | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
+    # Install the tracing providers before the engine is created, so the
+    # SQLAlchemy instrumentation sees it. A no-op when telemetry is off.
+    tracing = settings.otel_enabled and telemetry.configure_telemetry(
+        "sentinelx-api", instrument_libraries=True
+    )
     engine = make_engine(settings.database_url)
     session_factory = make_session_factory(engine)
     gateway = gateway or LiveGateway()
@@ -74,4 +80,6 @@ def create_app(
 
     for module in (health, access, alerts, incidents, investigations, cases, intel):
         app.include_router(module.router, prefix=API_PREFIX)
+    if tracing:
+        telemetry.instrument_fastapi(app)
     return app

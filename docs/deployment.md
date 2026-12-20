@@ -104,6 +104,22 @@ Then restart the dashboard with `docker compose up -d frontend`.
 Compose passes the key to the dashboard's server only; the browser never sees
 it. `docker compose down -v` deletes the database and with it the key.
 
+## Optional: tracing and metrics
+
+```shell
+SENTINELX_OTEL_ENABLED=true docker compose --profile observability up -d
+open http://localhost:3001     # Grafana > Explore > Tempo
+```
+
+The `observability` profile adds `grafana/otel-lgtm` (an OpenTelemetry
+Collector with Tempo, Prometheus, Loki and Grafana in one container). With
+`SENTINELX_OTEL_ENABLED=true` the backend and its MCP servers send OpenTelemetry
+spans and metrics to it over OTLP/HTTP, and each investigation appears as one
+trace across the API, the agent and every MCP server it used. Without the
+variable nothing is sent. Grafana's login is disabled and its data is kept in
+memory, so treat it as a lab viewer. How it works:
+[learning note](learning-notes/milestone-6-observability-opentelemetry.md).
+
 ## Everyday commands
 
 | Task | Command |
@@ -121,7 +137,8 @@ it. `docker compose down -v` deletes the database and with it the key.
 - **`frontend` never starts**: it waits for the backend's health check. Run
   `docker compose logs backend`. A migration error usually means an old
   database volume; `docker compose down -v` resets it (and deletes its data).
-- **Port already in use**: something else uses 3000, 8000, 5432 or 6333. Stop
+- **Port already in use**: something else uses 3000, 8000, 5432 or 6333 (or 3001 and 4318 with the
+  `observability` profile). Stop
   it, or change the left-hand port in `docker-compose.yml`, e.g. `"127.0.0.1:3001:3000"`.
 - **Investigations report `unavailable_servers`**: an MCP server failed to
   start inside the backend. The backend log shows its error; the investigation

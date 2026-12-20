@@ -18,6 +18,9 @@ LLMPlanner
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from opentelemetry.trace import SpanKind, get_current_span
+
+from sentinelx import telemetry
 from sentinelx.agentic.prompting import NARRATIVE_PROMPT, SYSTEM_PROMPT, render_state
 from sentinelx.investigation.engine import Investigator
 from sentinelx.investigation.models import Entity
@@ -51,6 +54,16 @@ class Planner(Protocol):
     async def decide(self, context: PlanningContext) -> Decision: ...
 
     async def narrate(self, findings: list[dict[str, Any]]) -> str | None: ...
+
+
+def _record_usage(message: Any) -> None:
+    """Copy token counts onto the current span when the model reports them."""
+    usage = getattr(message, "usage_metadata", None) or {}
+    span = get_current_span()
+    if usage.get("input_tokens") is not None:
+        span.set_attribute("gen_ai.usage.input_tokens", usage["input_tokens"])
+    if usage.get("output_tokens") is not None:
+        span.set_attribute("gen_ai.usage.output_tokens", usage["output_tokens"])
 
 
 def call_key(tool: str, arguments: dict[str, Any]) -> str:
@@ -159,6 +172,20 @@ class LLMPlanner:
         )
         return tools
 
+    def _chat_span(self, purpose: str):
+        """A span for one model call, named and labelled the way the OpenTelemetry
+        GenAI conventions suggest, so trace viewers recognise it as an LLM call.
+        Prompts and answers are not recorded: they hold evidence."""
+        return telemetry.tracer.start_as_current_span(
+            f"chat {self.model_name}",
+            kind=SpanKind.CLIENT,
+            attributes={
+                "gen_ai.operation.name": "chat",
+                "gen_ai.request.model": self.model_name,
+                "sentinelx.llm.purpose": purpose,
+            },
+        )
+
     async def decide(self, context: PlanningContext) -> Decision:
         key = len(context.catalog)
         if key not in self._bound:
@@ -172,7 +199,9 @@ class LLMPlanner:
         prompt = render_state(
             context.request, context.evidence, context.leads, context.remaining_calls, hint
         )
-        message = await self._bound[key].ainvoke([("system", SYSTEM_PROMPT), ("human", prompt)])
+        with self._chat_span("plan"):
+            message = await self._bound[key].ainvoke([("system", SYSTEM_PROMPT), ("human", prompt)])
+            _record_usage(message)
         calls = getattr(message, "tool_calls", None) or []
         if not calls:
             text = str(getattr(message, "content", ""))[:300]
@@ -195,10 +224,12 @@ class LLMPlanner:
             }
             for f in findings
         ]
-        message = await self.model.ainvoke(
-            [
-                ("system", NARRATIVE_PROMPT),
-                ("human", "<untrusted_data>" + json.dumps(safe) + "</untrusted_data>"),
-            ]
-        )
+        with self._chat_span("narrate"):
+            message = await self.model.ainvoke(
+                [
+                    ("system", NARRATIVE_PROMPT),
+                    ("human", "<untrusted_data>" + json.dumps(safe) + "</untrusted_data>"),
+                ]
+            )
+            _record_usage(message)
         return str(getattr(message, "content", "")) or None

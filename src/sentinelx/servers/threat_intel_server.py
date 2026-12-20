@@ -8,13 +8,30 @@ matches the synthetic attacks. Every answer says simulated=true.
 
 An "unknown" answer only means the indicator is absent from the sample data.
 It never means the indicator is safe.
+
+Transports: by default the server speaks MCP over stdio, started by the host
+as a child process. With --transport http it becomes a network service on
+Streamable HTTP, protected by OAuth (see sentinelx.mcp_auth):
+
+  python -m sentinelx.servers.threat_intel_server --transport http --port 8765
+
+enrich_indicators shows three of MCP's longer-running-call features: progress
+notifications, cancellation and elicitation (asking the person a question in
+the middle of a tool call).
 """
 
+import argparse
 import ipaddress
 import json
+import logging
+import os
 import re
 
+import anyio
 from mcp.server import MCPServer
+from mcp.server.auth.settings import AuthSettings
+from mcp.server.mcpserver import Context
+from pydantic import BaseModel, Field
 
 from sentinelx.servers.common import check_ipv4
 from sentinelx.synthetic.company import (
@@ -25,7 +42,8 @@ from sentinelx.synthetic.company import (
     SAAS_SERVICES,
 )
 
-mcp = MCPServer("sentinelx-threat-intel")
+SERVER_NAME = "sentinelx-threat-intel"
+log = logging.getLogger(SERVER_NAME)
 
 SOURCE = "SentinelX mock threat-intelligence data"
 UNKNOWN = "No entry in the local mock dataset; this does not mean the {kind} is safe."
@@ -102,7 +120,6 @@ def _verdict(indicator_type: str, value: str, match: dict | None, **extra) -> di
     }
 
 
-@mcp.tool()
 def lookup_ip_reputation(ip: str) -> dict:
     """Look up an IP in fictional local data; this is not a real reputation check."""
     ip = check_ipv4(ip)
@@ -115,7 +132,6 @@ def lookup_ip_reputation(ip: str) -> dict:
     return {"ip": ip, **_verdict("ip", ip, match, tags=match["tags"] if match else [])}
 
 
-@mcp.tool()
 def check_domain_reputation(domain: str) -> dict:
     """Look up a domain name in fictional local data."""
     domain = domain.strip().lower().rstrip(".")
@@ -137,7 +153,6 @@ def check_domain_reputation(domain: str) -> dict:
     return _verdict("domain", domain, None)
 
 
-@mcp.tool()
 def lookup_file_hash(sha256: str) -> dict:
     """Look up a file's SHA-256 hash in fictional local malware data."""
     sha256 = sha256.strip().lower()
@@ -150,7 +165,6 @@ def lookup_file_hash(sha256: str) -> dict:
     return _verdict("sha256", sha256, None)
 
 
-@mcp.tool()
 def check_known_exploited_vulnerability(cve_id: str) -> dict:
     """Check a CVE ID against a small offline sample shaped like CISA's KEV catalogue."""
     cve_id = cve_id.strip().upper()
@@ -171,12 +185,6 @@ def check_known_exploited_vulnerability(cve_id: str) -> dict:
     }
 
 
-@mcp.resource(
-    "threatintel://sources",
-    name="Threat Intelligence Sources",
-    description="Which indicator types this mock service covers.",
-    mime_type="application/json",
-)
 def get_sources() -> str:
     return json.dumps(
         {
@@ -191,5 +199,180 @@ def get_sources() -> str:
     )
 
 
+# ----- bulk enrichment: progress, cancellation, elicitation -----------------
+
+CONFIRM_ABOVE = 20  # more indicators than this and the server asks first
+MAX_INDICATORS = 200  # a hard ceiling no answer can lift
+# Real intel APIs are rate limited, so each lookup waits a little. Tests set
+# this to 0 or raise it to have time to cancel mid-way.
+STEP_DELAY = float(os.environ.get("SENTINELX_INTEL_STEP_DELAY", "0.05"))
+# Counters the tests read to prove a cancelled call really stopped working.
+ENRICHMENT_STATS = {"started": 0, "completed": 0, "cancelled": 0}
+
+
+class BulkConfirmation(BaseModel):
+    """What the server asks when a batch is large. Elicitation schemas must be flat
+    and use only primitive types (string, number, integer, boolean, enum), so a
+    client can render them as a simple form."""
+
+    include_all: bool = Field(
+        description=f"Look up every indicator (true) or only the first {CONFIRM_ABOVE} (false)."
+    )
+
+
+def classify_indicator(value: str) -> str:
+    text = value.strip()
+    if CVE_PATTERN.match(text.upper()):
+        return "cve"
+    if SHA256_PATTERN.match(text.lower()):
+        return "sha256"
+    try:
+        ipaddress.ip_address(text)
+        return "ip"
+    except ValueError:
+        return "domain"
+
+
+LOOKUPS = {
+    "ip": lambda v: lookup_ip_reputation(v),
+    "domain": lambda v: check_domain_reputation(v),
+    "sha256": lambda v: lookup_file_hash(v),
+    "cve": lambda v: check_known_exploited_vulnerability(v),
+}
+
+
+async def _confirm_large_batch(ctx: Context, count: int) -> tuple[bool, str]:
+    """Ask the person whether to process a large batch. Returns (include_all, outcome).
+
+    Elicitation only works if the client said at connect time that it can show
+    questions to a person. A client that can't, or a person who declines or
+    closes the dialog, gets the safe default: only the first CONFIRM_ABOVE.
+    """
+    caps = ctx.client_capabilities
+    if caps is None or caps.elicitation is None:
+        return False, "not_supported"
+    answer = await ctx.elicit(
+        f"{count} indicators were submitted. Looking up more than {CONFIRM_ABOVE} at once "
+        "uses a lot of threat-intel quota. Look up all of them?",
+        BulkConfirmation,
+    )
+    if answer.action == "accept" and answer.data is not None:
+        return answer.data.include_all, "accepted"
+    return False, answer.action  # "decline" or "cancel"
+
+
+async def enrich_indicators(indicators: list[str], ctx: Context) -> dict:
+    """Look up many indicators (IPs, domains, SHA-256 hashes, CVEs) in one call.
+
+    Reports progress after each lookup and can be cancelled part-way. For more
+    than 20 indicators it asks the person first (elicitation).
+    """
+    cleaned = [i.strip() for i in indicators if isinstance(i, str) and i.strip()]
+    if not cleaned:
+        raise ValueError("Give at least one indicator.")
+    if len(cleaned) > MAX_INDICATORS:
+        raise ValueError(f"At most {MAX_INDICATORS} indicators per call.")
+
+    confirmation = "not_needed"
+    selected = cleaned
+    if len(cleaned) > CONFIRM_ABOVE:
+        include_all, confirmation = await _confirm_large_batch(ctx, len(cleaned))
+        if not include_all:
+            selected = cleaned[:CONFIRM_ABOVE]
+
+    ENRICHMENT_STATS["started"] += 1
+    results, total = [], len(selected)
+    try:
+        for done, value in enumerate(selected, start=1):
+            kind = classify_indicator(value)
+            try:
+                results.append({"kind": kind, **LOOKUPS[kind](value)})
+            except ValueError as error:  # one bad indicator must not sink the batch
+                results.append({"kind": kind, "indicator": value, "error": str(error)})
+            # notifications/progress: only sent if the client asked for it by
+            # putting a progressToken in the request; otherwise this is a no-op.
+            await ctx.report_progress(done, total, f"Looked up {value}")
+            # A checkpoint: if the client cancelled, the cancellation is raised
+            # here and the loop stops instead of burning quota for nobody.
+            await anyio.sleep(STEP_DELAY)
+    except anyio.get_cancelled_exc_class():
+        ENRICHMENT_STATS["cancelled"] += 1
+        log.info("enrich_indicators cancelled after %d of %d lookups", len(results), total)
+        raise  # always re-raise a cancellation, never swallow it
+    ENRICHMENT_STATS["completed"] += 1
+
+    flagged = [r for r in results if r.get("label") in ("malicious", "suspicious")]
+    return {
+        "submitted": len(cleaned),
+        "looked_up": total,
+        "skipped": len(cleaned) - total,
+        "confirmation": confirmation,
+        "flagged": len(flagged),
+        "simulated": True,
+        "results": results,
+    }
+
+
+# ----- the server object ------------------------------------------------------
+
+TOOLS = (
+    lookup_ip_reputation,
+    check_domain_reputation,
+    lookup_file_hash,
+    check_known_exploited_vulnerability,
+    enrich_indicators,
+)
+
+
+def create_server(auth: AuthSettings | None = None, token_verifier=None) -> MCPServer:
+    """Build the MCP server. The same tools are served over stdio or HTTP; only
+    the HTTP form takes auth settings, because only it is reachable by others."""
+    server = MCPServer(SERVER_NAME, auth=auth, token_verifier=token_verifier)
+    for tool in TOOLS:
+        server.add_tool(tool)
+    server.resource(
+        "threatintel://sources",
+        name="Threat Intelligence Sources",
+        description="Which indicator types this mock service covers.",
+        mime_type="application/json",
+    )(get_sources)
+    return server
+
+
+mcp = create_server()
+
+
+def http_app(resource_url: str, host: str = "127.0.0.1"):
+    """The Streamable HTTP app with OAuth, as an ASGI application."""
+    from sentinelx.mcp_auth.resource_server import ResourceServerConfig
+
+    config = ResourceServerConfig.from_env(resource_url)
+    server = create_server(config.auth_settings(), config.token_verifier())
+    return server.streamable_http_app(host=host)
+
+
+def main() -> None:
+    from sentinelx.servers.common import run_server
+
+    parser = argparse.ArgumentParser(description="SentinelX mock threat-intel MCP server")
+    parser.add_argument("--transport", choices=("stdio", "http"), default="stdio")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8765)
+    args = parser.parse_args()
+    if args.transport == "stdio":
+        run_server(mcp)  # stdio, with tracing when the host turns it on
+        return
+    import uvicorn
+
+    from sentinelx.telemetry import configure_telemetry
+
+    # Over HTTP the trace still arrives in each request's _meta, so this
+    # server's spans join the host's trace just as they do over stdio.
+    configure_telemetry(mcp.name)
+
+    url = os.environ.get("SENTINELX_THREAT_INTEL_URL", f"http://{args.host}:{args.port}/mcp")
+    uvicorn.run(http_app(url, args.host), host=args.host, port=args.port)
+
+
 if __name__ == "__main__":
-    mcp.run()
+    main()
