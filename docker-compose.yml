@@ -82,6 +82,10 @@ services:
       context: frontend
     environment:
       SENTINELX_API_URL: http://backend:8000
+      # Optional: an API key for the dashboard to send. Approving or rejecting
+      # actions and reading the audit log need an admin key; see
+      # docs/deployment.md, "Let the dashboard make admin decisions".
+      SENTINELX_API_KEY: ${SENTINELX_API_KEY:-}
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:

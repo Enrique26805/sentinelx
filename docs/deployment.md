@@ -74,6 +74,36 @@ docker compose exec ollama ollama pull qwen2.5:3b
 The backend reaches it at `http://ollama:11434` (`OLLAMA_HOST`). The model only
 proposes tool calls; verdicts always come from the evidence rules.
 
+## Let the dashboard make admin decisions
+
+The dashboard sends no API key by default, so it acts as the anonymous
+analyst: it can start investigations, but approving or rejecting actions
+and reading the audit log answer "This action needs an admin API key". Create
+an admin key in the backend and hand it to the dashboard through a `.env` file
+next to `docker-compose.yml` (Git ignores it):
+
+```shell
+docker compose exec backend python -m sentinelx.backend create-key --name demo --role admin
+```
+
+Paste the printed key into `.env`. macOS or Linux:
+
+```bash
+echo "SENTINELX_API_KEY=sx_..." > .env
+```
+
+PowerShell (`Set-Content`, because `>` in Windows PowerShell 5 writes UTF-16,
+which Compose may fail to read):
+
+```powershell
+Set-Content -Path .env -Value "SENTINELX_API_KEY=sx_..."
+```
+
+Then restart the dashboard with `docker compose up -d frontend`.
+
+Compose passes the key to the dashboard's server only; the browser never sees
+it. `docker compose down -v` deletes the database and with it the key.
+
 ## Optional: tracing and metrics
 
 ```shell

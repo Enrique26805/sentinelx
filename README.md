@@ -68,6 +68,7 @@ Details and known gaps: [docs/evaluation.md](docs/evaluation.md).
 | Read | For |
 | --- | --- |
 | [Architecture](docs/architecture.md) | Components, MCP flow, agent graph, data model (diagrams) |
+| [Portfolio diagrams](docs/diagrams.md) | Architecture, investigation flow and approval flow at a glance |
 | [Learning path](docs/learning-notes/README.md) | 20 lessons in build order, each with a knowledge check |
 | [Threat model](docs/security/threat-model.md) | Trust boundaries, threats, mitigations and the tests that cover them |
 | [Evaluation](docs/evaluation.md) and [test report](docs/test-report.md) | How well it works, and how that is measured |
@@ -75,6 +76,7 @@ Details and known gaps: [docs/evaluation.md](docs/evaluation.md).
 | [Synthetic lab](docs/synthetic-lab.md) | The fictional company and its eight scenarios |
 | [Glossary](docs/glossary.md) | SOC, MCP and AI terms in plain words |
 | [Portfolio notes](docs/portfolio.md) | Resume bullets, demo script, interview questions |
+| [Demo video script](docs/demo/video-script.md) and [Windows guide](docs/demo/windows-guide.md) | Record the demo; score a real local model with Ollama |
 
 ---
 
