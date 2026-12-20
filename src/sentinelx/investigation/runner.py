@@ -14,6 +14,7 @@ import json
 import time
 from typing import Any
 
+from sentinelx import telemetry
 from sentinelx.investigation.case import open_case
 from sentinelx.investigation.engine import Investigator, ProgressCallback, ToolCaller
 from sentinelx.investigation.models import Entity, InvestigationResult
@@ -44,7 +45,18 @@ async def investigate_live(
         async def call(tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
             return (await manager.call(tool, arguments, ROLE)).to_dict()
 
-        result = await Investigator(call, host_map=host_map, progress=progress).investigate(seeds)
+        with telemetry.tracer.start_as_current_span(
+            "engine.investigate", attributes={"sentinelx.seeds": len(seeds)}
+        ) as span:
+            investigator = Investigator(call, host_map=host_map, progress=progress)
+            result = await investigator.investigate(seeds)
+            span.set_attributes(
+                {
+                    "sentinelx.verdict": result.verdict,
+                    "sentinelx.severity": result.severity,
+                    "sentinelx.tool_calls": investigator.tool_calls,
+                }
+            )
         if create_case:
             case = await open_case(result, call)
             result.incident_id = case.get("incident_id")

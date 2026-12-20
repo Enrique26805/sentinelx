@@ -89,3 +89,20 @@ def check_ipv4(ip: str) -> str:
 def page(rows: list[dict], limit: int) -> dict:
     """Return at most `limit` rows and say whether more were left out."""
     return {"count": len(rows), "returned": min(len(rows), limit), "truncated": len(rows) > limit}
+
+
+def run_server(mcp) -> None:
+    """Start an MCP server over stdio, with tracing when SentinelX turns it on.
+
+    The host passes its telemetry settings to each server process. The MCP SDK
+    already opens a server span for every request and continues the host's trace
+    from the `traceparent` in the request; this only installs somewhere to send
+    those spans, and flushes them when the host closes the server.
+    """
+    from sentinelx.telemetry import configure_telemetry, shutdown_telemetry
+
+    configure_telemetry(mcp.name, batch_delay_ms=500)
+    try:
+        mcp.run()  # no argument = stdio transport
+    finally:
+        shutdown_telemetry()

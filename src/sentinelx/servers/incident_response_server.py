@@ -174,4 +174,6 @@ def triage_incident(incident_id: str) -> str:
 
 
 if __name__ == "__main__":
-    mcp.run()
+    from sentinelx.servers.common import run_server
+
+    run_server(mcp)

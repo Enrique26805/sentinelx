@@ -41,7 +41,9 @@ from typing import Any
 from mcp import ClientSession, types
 from mcp.client.stdio import StdioServerParameters, stdio_client
 from mcp.client.streamable_http import streamable_http_client
+from opentelemetry import trace
 
+from sentinelx import telemetry
 from sentinelx.mcp_auth.client import oauth_http_client
 from sentinelx.mcp_client.audit import write_audit
 from sentinelx.mcp_client.policy import ToolPolicy
@@ -195,11 +197,22 @@ class MCPConnectionManager:
         await self.close()
 
     async def connect_all(self) -> None:
-        for state in self.states.values():
-            await self._connect(state)
-            if state.spec.required and not state.healthy:
-                await self.close()
-                raise ConnectionError(f"Required server {state.spec.name} failed: {state.error}")
+        with telemetry.tracer.start_as_current_span("mcp.connect_all") as span:
+            for state in self.states.values():
+                await self._connect(state)
+                if state.spec.required and not state.healthy:
+                    await self.close()
+                    telemetry.mark_error(span, f"Required server {state.spec.name} failed")
+                    raise ConnectionError(
+                        f"Required server {state.spec.name} failed: {state.error}"
+                    )
+            healthy = [name for name, s in self.states.items() if s.healthy]
+            span.set_attributes(
+                {
+                    "sentinelx.mcp.servers_healthy": healthy,
+                    "sentinelx.mcp.servers_unhealthy": sorted(set(self.states) - set(healthy)),
+                }
+            )
 
     async def _connect(self, state: ServerState) -> None:
         """Start the server in its own background task and wait until it is ready.
@@ -367,6 +380,10 @@ class MCPConnectionManager:
         await self._connect(state)
         state.last_reconnect_failure = None if state.healthy else time.time()
         write_audit({"event": "server_reconnected", "server": server, "healthy": state.healthy})
+        # Shows up as a marker on the tool-call span that triggered the reconnect.
+        trace.get_current_span().add_event(
+            "mcp.server_reconnected", {"sentinelx.mcp.server": server, "healthy": state.healthy}
+        )
         return state.healthy
 
     # ----- discovery --------------------------------------------------------
@@ -441,6 +458,51 @@ class MCPConnectionManager:
 
     # ----- calling tools ------------------------------------------------------
     async def call(
+        self,
+        tool: str,
+        arguments: dict[str, Any] | None,
+        role: str,
+        on_progress: ProgressHandler | None = None,
+    ) -> ToolCallResult:
+        """Run one tool call, traced as a span and counted in the tool-call metrics.
+
+        The span wraps everything SentinelX adds around the MCP request (policy,
+        schema check, reconnect and retry). The MCP SDK opens its own client span
+        for the request itself inside it, and passes the trace on to the server.
+        Argument *names* are recorded, never their values.
+        """
+        attributes = {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": tool,
+            "sentinelx.role": role,
+        }
+        if isinstance(arguments, dict):
+            attributes["sentinelx.tool.argument_names"] = sorted(arguments)
+        with telemetry.tracer.start_as_current_span(
+            f"mcp.tool_call {tool}", attributes=attributes
+        ) as span:
+            result = await self._call(tool, arguments, role, on_progress)
+            outcome = "denied" if result.denied else ("ok" if result.success else "error")
+            span.set_attributes(
+                {
+                    "sentinelx.mcp.server": result.server or "none",
+                    "sentinelx.tool.outcome": outcome,
+                    "sentinelx.tool.duration_ms": result.duration_ms,
+                }
+            )
+            if not result.success:
+                telemetry.mark_error(span, (result.error or "")[:200])
+        labels = {
+            "sentinelx.mcp.server": result.server or "none",
+            "gen_ai.tool.name": tool,
+            "sentinelx.role": role,
+            "sentinelx.tool.outcome": outcome,
+        }
+        telemetry.tool_calls.add(1, labels)
+        telemetry.tool_call_duration.record(result.duration_ms, labels)
+        return result
+
+    async def _call(
         self,
         tool: str,
         arguments: dict[str, Any] | None,

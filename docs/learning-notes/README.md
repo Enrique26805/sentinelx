@@ -24,7 +24,8 @@ knowledge check and a definition of done. Read them in this order:
 | 17 | [Dashboard 6: knowledge, agent and MCP registry](frontend-06-knowledge-agent-and-mcp-registry.md) | 9 |
 | 18 | [Real situations end to end, and Docker Compose](milestone-4-real-situations-and-compose.md) | 11 |
 | 19 | [MCP over HTTP with OAuth, progress, cancellation and elicitation](milestone-5-mcp-http-oauth-and-long-calls.md) | 10 |
-| 20 | [Presenting SentinelX: architecture, threat model, portfolio](../portfolio.md) | 0, 10, 12 |
+| 20 | [Tracing and metrics with OpenTelemetry](milestone-6-observability-opentelemetry.md) | 11 |
+| 21 | [Presenting SentinelX: architecture, threat model, portfolio](../portfolio.md) | 0, 10, 12 |
 
 Reference documents: [architecture](../architecture.md),
 [glossary](../glossary.md), [threat model](../security/threat-model.md),

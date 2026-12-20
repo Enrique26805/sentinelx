@@ -20,15 +20,19 @@ policy (the engine uses the "workflow" role, the AI agent the "agent" role).
 """
 
 import os
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Protocol
 
+from opentelemetry import context as otel_context
+from opentelemetry import trace
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from sentinelx import telemetry
 from sentinelx.backend import schemas
 from sentinelx.backend.db import utcnow
 from sentinelx.backend.models import (
@@ -630,13 +634,43 @@ async def execute_investigation(
     recorder = DatabaseRecorder(session_factory, investigation_id)
     report: dict[str, Any] | None = None
     error: str | None = None
-    try:
-        raw_report = await runners[spec.mode](spec, recorder)
-        report = schemas.InvestigationReport.model_validate(raw_report).model_dump()
-        recorder.status("Investigation finished.")
-    except Exception as exc:  # record any failure instead of losing it in a log
-        error = f"{type(exc).__name__}: {exc}"
-        recorder.error(f"Investigation failed: {error}")
+    started = time.perf_counter()
+    # An investigation runs for seconds to minutes after the POST that queued it
+    # has been answered, so it gets a trace of its own (a new root span, empty
+    # parent context) with a *link* back to the request that started it.
+    request_span = trace.get_current_span().get_span_context()
+    links = [trace.Link(request_span)] if request_span.is_valid else []
+    with telemetry.tracer.start_as_current_span(
+        f"investigation {spec.mode}",
+        context=otel_context.Context(),
+        links=links,
+        attributes={
+            "sentinelx.investigation.id": spec.id,
+            "sentinelx.investigation.mode": spec.mode,
+            "sentinelx.agent.planner": spec.planner,
+        },
+    ) as span:
+        try:
+            raw_report = await runners[spec.mode](spec, recorder)
+            report = schemas.InvestigationReport.model_validate(raw_report).model_dump()
+            recorder.status("Investigation finished.")
+        except Exception as exc:  # record any failure instead of losing it in a log
+            error = f"{type(exc).__name__}: {exc}"
+            recorder.error(f"Investigation failed: {error}")
+            span.record_exception(exc)
+            telemetry.mark_error(span, error)
+        outcome = "failed" if error else "completed"
+        span.set_attribute("sentinelx.investigation.status", outcome)
+        if report is not None:
+            span.set_attributes(
+                {
+                    "sentinelx.verdict": str(report.get("verdict")),
+                    "sentinelx.severity": str(report.get("severity")),
+                }
+            )
+    labels = {"sentinelx.investigation.mode": spec.mode, "sentinelx.investigation.status": outcome}
+    telemetry.investigations.add(1, labels)
+    telemetry.investigation_duration.record(time.perf_counter() - started, labels)
 
     with session_factory() as session:
         investigation = session.get(Investigation, investigation_id)

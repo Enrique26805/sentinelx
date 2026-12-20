@@ -352,15 +352,23 @@ def http_app(resource_url: str, host: str = "127.0.0.1"):
 
 
 def main() -> None:
+    from sentinelx.servers.common import run_server
+
     parser = argparse.ArgumentParser(description="SentinelX mock threat-intel MCP server")
     parser.add_argument("--transport", choices=("stdio", "http"), default="stdio")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
     if args.transport == "stdio":
-        mcp.run()
+        run_server(mcp)  # stdio, with tracing when the host turns it on
         return
     import uvicorn
+
+    from sentinelx.telemetry import configure_telemetry
+
+    # Over HTTP the trace still arrives in each request's _meta, so this
+    # server's spans join the host's trace just as they do over stdio.
+    configure_telemetry(mcp.name)
 
     url = os.environ.get("SENTINELX_THREAT_INTEL_URL", f"http://{args.host}:{args.port}/mcp")
     uvicorn.run(http_app(url, args.host), host=args.host, port=args.port)

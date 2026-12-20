@@ -8,7 +8,8 @@ tables, objects map to rows. An *engine* manages the pool of connections; a
 from collections.abc import Iterator
 from datetime import UTC, datetime
 
-from sqlalchemy import JSON, DateTime, Engine, create_engine, event
+import sqlalchemy
+from sqlalchemy import JSON, DateTime, Engine, event
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from sqlalchemy.types import TypeDecorator
@@ -52,6 +53,11 @@ class Base(DeclarativeBase):
 
 
 def make_engine(database_url: str) -> Engine:
+    # `sqlalchemy.create_engine` is looked up at call time on purpose: when
+    # tracing is on, OpenTelemetry replaces that function to add query spans,
+    # and a name imported earlier with `from sqlalchemy import create_engine`
+    # would still point at the original and silently skip them.
+    create_engine = sqlalchemy.create_engine
     if database_url.startswith("sqlite"):
         engine = create_engine(database_url, connect_args={"check_same_thread": False})
 

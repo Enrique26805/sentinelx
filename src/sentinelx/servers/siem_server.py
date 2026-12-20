@@ -255,4 +255,6 @@ def summarize_events(event_ids: str) -> str:
 
 
 if __name__ == "__main__":
-    mcp.run()  # no argument = stdio transport
+    from sentinelx.servers.common import run_server
+
+    run_server(mcp)
