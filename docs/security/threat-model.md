@@ -72,6 +72,8 @@ flowchart LR
 | T14 | Tampering: **misleading benign context** | Attacker activity hidden behind "it's the scanner" | Benign context needs an approved change matching source *and* time window, and it cannot outweigh hard evidence (EDR alerts, malicious intel) | `investigation/engine.py` (`conclude`); `test_approved_scan_is_benign_with_its_change_cited` |
 | T15 | Information disclosure: **exposed services** | Database reachable from the network | Every Compose port binds to 127.0.0.1; containers run as non-root users | `docker-compose.yml`, Dockerfiles |
 | T16 | Supply chain: **dependency drift** | An unpinned package changes | `uv.lock` and `package-lock.json` installs with `--locked` / `npm ci` in CI and images | CI, Dockerfiles |
+| T17 | Spoofing / Elevation: **unauthenticated or replayed calls to an HTTP MCP server** | Someone on the network calls threat intel directly, or replays a token issued for another server | OAuth 2.1 bearer tokens: short-lived signed JWTs checked for signature, issuer, audience (this exact server URL) and expiry; `intel:read` scope required; client secret compared in constant time; host only sends its secret to the configured issuer. stdio remains the default | `mcp_auth/`; `tests/test_mcp_http_oauth.py` (`TestTokens`, `TestResourceServer`) |
+| T18 | Elevation: **a server tricks the host into consenting** | A tool asks mid-call to approve something | Elicitation is only advertised when a person-facing handler is configured; the automated pipeline never answers; declining gives the server's safe default; answers are audited | `mcp_client/manager.py` (`_elicitation_callback`); `test_without_an_elicitation_handler_the_server_takes_the_safe_default` |
 
 ## Residual risks and next steps
 

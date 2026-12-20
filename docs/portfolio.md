@@ -15,7 +15,7 @@ whole stack runs with one `docker compose up`.
 
 ## Resume bullets
 
-- Built **SentinelX**, an MCP-based agentic SOC platform: 7 MCP servers (41
+- Built **SentinelX**, an MCP-based agentic SOC platform: 7 MCP servers (42
   tools), a custom multi-server MCP client with role-based tool policy, schema
   validation, audit logging and automatic reconnection, plus a FastAPI /
   PostgreSQL / Next.js stack deployed with Docker Compose.
