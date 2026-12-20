@@ -1,4 +1,4 @@
-# Milestone 5: tracing and metrics with OpenTelemetry
+# Milestone 6: tracing and metrics with OpenTelemetry
 
 Brief phase covered: **Phase 11** (OpenTelemetry traces and metrics).
 

@@ -15,7 +15,7 @@ whole stack runs with one `docker compose up`.
 
 ## Resume bullets
 
-- Built **SentinelX**, an MCP-based agentic SOC platform: 7 MCP servers (41
+- Built **SentinelX**, an MCP-based agentic SOC platform: 7 MCP servers (42
   tools), a custom multi-server MCP client with role-based tool policy, schema
   validation, audit logging and automatic reconnection, plus a FastAPI /
   PostgreSQL / Next.js stack deployed with Docker Compose.
@@ -34,7 +34,7 @@ whole stack runs with one `docker compose up`.
   investigation across the FastAPI backend, the LangGraph agent's nodes, the MCP
   client and each MCP server process (W3C trace context in MCP `_meta`),
   viewable in Grafana/Tempo from Docker Compose. Off by default.
-- 237 Python and 91 frontend tests, including end-to-end failure-and-recovery
+- 270 Python and 91 frontend tests, including end-to-end failure-and-recovery
   scenarios. CI runs a full-stack Docker Compose smoke test on every pull request.
 
 (Use only the bullets you can explain in depth. Each one is backed by a lesson
@@ -66,7 +66,7 @@ in `docs/learning-notes/`.)
 | How do you know the agent is right? | `docs/evaluation.md`, grounding in milestone 3 |
 | Why does the model not decide the verdict? | milestone 3 lesson, "Who decides what" |
 | What happens when a server goes down? | milestone 4 lesson, reconnect bug |
-| How would you debug a slow or failing investigation? | milestone 5 lesson (tracing and metrics) |
+| How would you debug a slow or failing investigation? | milestone 6 lesson (tracing and metrics) |
 | Isolation Forest: why unsupervised, and how did you evaluate it? | `docs/ml-evaluation.md`, ML lesson |
 | How does hybrid search work, and how did you evaluate retrieval? | `docs/rag-evaluation.md`, RAG lesson |
 | What would you change to run this for real? | threat model "Residual risks", deployment "Putting it on the internet" |

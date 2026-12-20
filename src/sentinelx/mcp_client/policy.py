@@ -47,6 +47,7 @@ TOOL_CLASSES: dict[str, dict[str, str]] = {
             "check_domain_reputation",
             "lookup_file_hash",
             "check_known_exploited_vulnerability",
+            "enrich_indicators",
         )
     },
     "sentinelx-network": {

@@ -7,7 +7,7 @@ with the commands below. CI runs all of them on every pull request.
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Python unit, integration and end-to-end | `uv run --locked pytest` | **237 passed** (plus 8 sub-tests) |
+| Python unit, integration and end-to-end | `uv run --locked pytest` | **270 passed** (plus 8 sub-tests) |
 | Backend on PostgreSQL 16 | `SENTINELX_TEST_DATABASE_URL=... uv run --locked pytest tests/backend` | passes in CI (`backend-postgres` job) |
 | Dashboard (Vitest) | `cd frontend && npm test` | **91 passed**, 6 skipped (the skipped ones need a running API) |
 | Lint and format | `uv run --locked ruff check . && uv run --locked ruff format --check .`; `npm run lint && npm run typecheck` | clean |

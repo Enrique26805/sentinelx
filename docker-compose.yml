@@ -10,6 +10,14 @@
 #   docker compose --profile llm up -d
 #   docker compose exec ollama ollama pull qwen2.5:3b
 #
+# Optional: run the threat-intel MCP server as a separate service over
+# Streamable HTTP, protected by OAuth (Phase 10). Put these in a .env file:
+#   SENTINELX_THREAT_INTEL_URL=http://threat-intel:8765/mcp
+#   SENTINELX_OAUTH_SIGNING_KEY=<32+ random characters>
+#   SENTINELX_OAUTH_CLIENT_SECRET=<another random value>
+# then: docker compose --profile mcp-http up -d --build
+# Without them every MCP server keeps running over stdio inside the backend.
+#
 # Optional tracing and metrics (OpenTelemetry), viewed in Grafana:
 #   SENTINELX_OTEL_ENABLED=true docker compose --profile observability up -d
 #   open http://localhost:3001            # Grafana: Explore -> Tempo for traces
@@ -55,6 +63,10 @@ services:
       # (profile "observability") over OTLP/HTTP; the MCP servers inherit this.
       SENTINELX_OTEL_ENABLED: ${SENTINELX_OTEL_ENABLED:-false}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-lgtm:4318
+      # Empty unless you use profile "mcp-http" (see the top of this file).
+      SENTINELX_THREAT_INTEL_URL: ${SENTINELX_THREAT_INTEL_URL:-}
+      SENTINELX_OAUTH_ISSUER: http://oauth:9000
+      SENTINELX_OAUTH_CLIENT_SECRET: ${SENTINELX_OAUTH_CLIENT_SECRET:-}
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
@@ -75,6 +87,44 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+
+  oauth:
+    # The OAuth authorization server: issues short-lived tokens to the backend.
+    image: sentinelx-backend
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    profiles: ["mcp-http"]
+    entrypoint: ["python", "-m", "sentinelx.mcp_auth.authorization_server"]
+    command:
+      ["--host", "0.0.0.0", "--port", "9000", "--resource", "http://threat-intel:8765/mcp"]
+    environment:
+      SENTINELX_OAUTH_ISSUER: http://oauth:9000
+      SENTINELX_OAUTH_SIGNING_KEY: ${SENTINELX_OAUTH_SIGNING_KEY:-}
+      SENTINELX_OAUTH_CLIENT_SECRET: ${SENTINELX_OAUTH_CLIENT_SECRET:-}
+    healthcheck:
+      disable: true
+
+  threat-intel:
+    # The threat-intel MCP server as a network service: it only checks tokens.
+    image: sentinelx-backend
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    profiles: ["mcp-http"]
+    entrypoint: ["python", "-m", "sentinelx.servers.threat_intel_server"]
+    command: ["--transport", "http", "--host", "0.0.0.0", "--port", "8765"]
+    environment:
+      SENTINELX_THREAT_INTEL_URL: http://threat-intel:8765/mcp
+      SENTINELX_OAUTH_ISSUER: http://oauth:9000
+      SENTINELX_OAUTH_SIGNING_KEY: ${SENTINELX_OAUTH_SIGNING_KEY:-}
+      # Tracing, as for the backend: this server's spans join the backend's traces.
+      SENTINELX_OTEL_ENABLED: ${SENTINELX_OTEL_ENABLED:-false}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-lgtm:4318
+    healthcheck:
+      disable: true
+    depends_on:
+      - oauth
 
   ollama:
     image: ollama/ollama

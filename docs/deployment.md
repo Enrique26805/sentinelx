@@ -88,7 +88,7 @@ spans and metrics to it over OTLP/HTTP, and each investigation appears as one
 trace across the API, the agent and every MCP server it used. Without the
 variable nothing is sent. Grafana's login is disabled and its data is kept in
 memory, so treat it as a lab viewer. How it works:
-[learning note](learning-notes/milestone-5-observability-opentelemetry.md).
+[learning note](learning-notes/milestone-6-observability-opentelemetry.md).
 
 ## Everyday commands
 

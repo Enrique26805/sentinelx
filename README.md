@@ -29,7 +29,7 @@ Open http://localhost:3000. To work on the Python side without Docker, see
 
 | Capability | How |
 | --- | --- |
-| Investigate across 7 MCP servers (41 tools) | SIEM, threat intel, network, endpoint, incident response, anomaly detection, knowledge |
+| Investigate across 7 MCP servers (42 tools) | SIEM, threat intel, network, endpoint, incident response, anomaly detection, knowledge |
 | Evidence-first verdicts without AI | Deterministic engine: bounded pivoting, scored findings, timeline, ATT&CK map |
 | Agentic investigation | LangGraph agent; the playbook or a local LLM (Ollama) picks tools, code validates every pick |
 | Human in the loop | Response actions are only *requested*; an admin approves or rejects them, and nothing executes |
@@ -68,7 +68,7 @@ Details and known gaps: [docs/evaluation.md](docs/evaluation.md).
 | Read | For |
 | --- | --- |
 | [Architecture](docs/architecture.md) | Components, MCP flow, agent graph, data model (diagrams) |
-| [Learning path](docs/learning-notes/README.md) | 19 lessons in build order, each with a knowledge check |
+| [Learning path](docs/learning-notes/README.md) | 20 lessons in build order, each with a knowledge check |
 | [Threat model](docs/security/threat-model.md) | Trust boundaries, threats, mitigations and the tests that cover them |
 | [Evaluation](docs/evaluation.md) and [test report](docs/test-report.md) | How well it works, and how that is measured |
 | [Deployment](docs/deployment.md) | Docker Compose, the optional local LLM, tracing, troubleshooting |
@@ -197,6 +197,11 @@ uv run --locked mcp dev src/sentinelx/servers/siem_server.py
 
 The Inspector can show the server's tools, resource, and prompt. The SIEM server
 communicates with local clients over standard input/output (stdio).
+
+The threat-intel server can also run as a network service over Streamable HTTP,
+protected by OAuth 2.1 (client credentials), with progress notifications,
+cancellation and elicitation. See the
+[learning note](docs/learning-notes/milestone-5-mcp-http-oauth-and-long-calls.md).
 
 ## Run the SentinelX host
 
@@ -392,7 +397,7 @@ uv run --locked sentinelx --agent "Investigate logins from 203.0.113.45"
 
 Then open Grafana > Explore > Tempo and search for service `sentinelx-cli`.
 `SENTINELX_OTEL_EXPORTER=console` prints spans to stderr instead. How and why
-it works: [docs/learning-notes/milestone-5-observability-opentelemetry.md](docs/learning-notes/milestone-5-observability-opentelemetry.md).
+it works: [docs/learning-notes/milestone-6-observability-opentelemetry.md](docs/learning-notes/milestone-6-observability-opentelemetry.md).
 
 ## Run the anomaly detection model
 
