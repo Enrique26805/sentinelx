@@ -23,7 +23,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from sentinelx.agentic.grounding import check, deterministic_narrative
+from sentinelx.agentic.grounding import NO_FINDINGS, check, deterministic_narrative
 from sentinelx.agentic.planners import HeuristicPlanner
 from sentinelx.agentic.runner import run_agent_local
 from sentinelx.config import data_path
@@ -95,7 +95,9 @@ def score(scenario: dict[str, Any], result: InvestigationResult, narrative: str)
         ),
         "evidence_completeness": round(len(wanted & seen) / len(wanted), 3) if wanted else None,
         "tool_precision": round(len(used) / len(result.evidence), 3) if result.evidence else 0.0,
-        "unsupported_claims": len(grounding.unsupported),
+        # An investigation that found nothing says so in one uncited sentence;
+        # that is not a claim, so it does not count against the narrative.
+        "unsupported_claims": 0 if narrative.strip() == NO_FINDINGS else len(grounding.unsupported),
         "tool_calls": result.tool_calls,
     }
 

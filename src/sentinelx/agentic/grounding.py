@@ -95,6 +95,12 @@ def check(
     return report
 
 
+# What the deterministic narrative says when there is nothing to report. It is
+# a statement about the absence of findings, not a claim about the evidence, so
+# the scorecard does not count it as an unsupported claim.
+NO_FINDINGS = "No findings were made."
+
+
 def deterministic_narrative(findings: list[dict[str, Any]], limit: int = 6) -> str:
     """One cited sentence per important finding: grounded by construction."""
     ranked = sorted(findings, key=lambda f: -abs(f["points"]))[:limit]
@@ -104,4 +110,4 @@ def deterministic_narrative(findings: list[dict[str, Any]], limit: int = 6) -> s
         # Keep each finding to one sentence so its citation covers all of it.
         detail = re.sub(r"\.\s+", "; ", f["detail"].strip()).rstrip(".")
         sentences.append(f"{f['title']}: {detail} [{cites}].")
-    return " ".join(sentences) if sentences else "No findings were made."
+    return " ".join(sentences) if sentences else NO_FINDINGS
