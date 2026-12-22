@@ -34,7 +34,7 @@ whole stack runs with one `docker compose up`.
   investigation across the FastAPI backend, the LangGraph agent's nodes, the MCP
   client and each MCP server process (W3C trace context in MCP `_meta`),
   viewable in Grafana/Tempo from Docker Compose. Off by default.
-- 270 Python tests, 91 dashboard unit tests and 19 Playwright browser tests
+- 271 Python tests, 91 dashboard unit tests and 19 Playwright browser tests
   (with axe-core accessibility checks), including end-to-end
   failure-and-recovery scenarios. CI runs a full-stack Docker Compose smoke test on every pull request.
 
@@ -83,8 +83,10 @@ guide, step A4). The three diagrams to show are in [diagrams.md](diagrams.md).
 
 - Synthetic data and mock threat intelligence: the numbers show consistency
   with scenarios we designed, not performance on a real network.
-- The LLM planner has been tested with scripted fake models here. Run the
-  Ollama scorecard yourself before quoting LLM results
-  ([Windows guide, part B](demo/windows-guide.md#part-b-score-a-real-local-model-with-ollama)).
+- A small local model (`qwen2.5:3b`) as the planner reached 88% verdict
+  accuracy against the playbook's 100%: it stopped investigating early and
+  missed the exfiltration. Say this up front; it is a good interview story
+  about why the model proposes and the rules decide
+  ([evaluation.md](evaluation.md#the-local-model-honestly)).
 - Single-machine deployment; hosting would need secrets, TLS, mandatory
   authentication and a budget.

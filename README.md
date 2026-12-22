@@ -51,12 +51,17 @@ flowchart LR
 
 ## Results on the synthetic lab
 
-| Metric | Engine | Agent (playbook planner) |
-| --- | ---: | ---: |
-| Verdict accuracy (8 scenarios) | 100% | 100% |
-| ATT&CK technique recall | 80% | 80% |
-| Evidence completeness | 100% | 100% |
-| Unsupported narrative claims | 0 | 0 |
+| Metric | Engine | Agent (playbook planner) | Agent (qwen2.5:3b via Ollama) |
+| --- | ---: | ---: | ---: |
+| Verdict accuracy (8 scenarios) | 100% | 100% | 88% |
+| ATT&CK technique recall | 80% | 80% | 57% |
+| Evidence completeness | 100% | 100% | 50% |
+| Unsupported narrative claims | 0 | 0 | 0 (3 as first scored; see evaluation) |
+
+A small local model (3 billion parameters) as the agent's planner stopped
+investigating too early in four scenarios and missed one attack. Because the
+model only chooses tools and the rules decide the verdict, it never called an
+attack it had evidence for benign; it simply collected less evidence.
 
 Verdicts stay correct on five variant labs whose attacker IPs, hashes and
 domains are unknown to threat intelligence. The numbers measure consistency

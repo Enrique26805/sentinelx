@@ -60,6 +60,14 @@ class HeuristicAgentTests(unittest.TestCase):
         self.assertEqual(report["summary"]["unsupported_claims"], 0)
         self.assertEqual(report["summary"]["mean_evidence_completeness"], 1.0)
 
+    def test_no_findings_is_not_an_unsupported_claim(self) -> None:
+        # A planner that stops at once finds nothing; the report then says
+        # "No findings were made." without a citation, which is not a claim.
+        planner = LLMPlanner(FakeModel([]), guided=False)
+        report = asyncio.run(evaluate("agent", planner))
+        self.assertEqual(report["summary"]["unsupported_claims"], 0)
+        self.assertEqual(report["summary"]["total_tool_calls"], 0)
+
     def test_budget_stops_the_loop(self) -> None:
         run = agent("Investigate 203.0.113.45", max_tool_calls=5)
         self.assertEqual(run.finish_reason, "tool_budget_reached")

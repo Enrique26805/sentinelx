@@ -7,7 +7,7 @@ with the commands below. CI runs all of them on every pull request.
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Python unit, integration and end-to-end | `uv run --locked pytest` | **270 passed** (plus 8 sub-tests) |
+| Python unit, integration and end-to-end | `uv run --locked pytest` | **271 passed** (plus 8 sub-tests) |
 | Backend on PostgreSQL 16 | `SENTINELX_TEST_DATABASE_URL=... uv run --locked pytest tests/backend` | passes in CI (`backend-postgres` job) |
 | Dashboard (Vitest) | `cd frontend && npm test` | **91 passed**, 6 skipped (the skipped ones need a running API) |
 | Dashboard in a real browser (Playwright + axe-core) | `cd frontend && npm run build && npm run test:e2e` | **19 passed** in Chromium (12 analyst journeys, 7 accessibility checks); CI `frontend-e2e` job |
@@ -20,7 +20,7 @@ with the commands below. CI runs all of them on every pull request.
 | Area | Files | Tests |
 | --- | --- | ---: |
 | Investigation engine (every scenario, safety, cases, ML and knowledge wiring) | `test_investigation.py` | 22 |
-| Agent (planners, validation, injection, grounding, approval) | `test_agentic.py` | 19 |
+| Agent (planners, validation, injection, grounding, approval) | `test_agentic.py` | 20 |
 | RAG knowledge base | `test_rag.py` | 19 |
 | Login detection rules and scoring | `test_detections.py` | 18 |
 | MCP servers over the generated lab | `test_lab_servers.py`, `test_*_server.py` | 28 |
@@ -68,9 +68,12 @@ mock store. See
 
 ## Known gaps
 
-- The LLM planner is tested with scripted fake models. A real local model's
-  scorecard row has to be produced on a machine with Ollama
-  (`sentinelx --evaluate --planner ollama`).
+- The LLM planner's automated tests use scripted fake models, so CI doesn't
+  need a model. A real local model (`qwen2.5:3b` through Ollama) was scored
+  once by hand on Windows: 88% verdict accuracy, missing the exfiltration
+  scenario because it stopped investigating early. See
+  [evaluation.md](evaluation.md#the-local-model-honestly). No larger model
+  has been scored yet.
 - Technique recall is 80% (two documented misses; see evaluation.md).
 - The browser tests run against the dashboard's built-in demo data, not the
   live API. The live path is covered by the Compose smoke test (it checks the
