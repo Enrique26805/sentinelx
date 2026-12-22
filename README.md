@@ -13,6 +13,10 @@ It is a learning and portfolio project. All data is **synthetic**: a
 fictional company's week with six attacks and two harmless look-alikes.
 Nothing connects to real systems, feeds or networks.
 
+**[Try the live dashboard demo](https://sentinelx-eta.vercel.app)**. No
+sign-in needed. It runs only the dashboard, on built-in sample data: starting
+an investigation replays a recorded one. Your changes stay in your own browser.
+
 ## Quick start
 
 ```shell
