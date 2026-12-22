@@ -1,0 +1,4 @@
+# Shell scripts run inside Linux containers, so they need LF line endings even
+# when Git on Windows converts text files to CRLF. With CRLF, "#!/bin/sh"
+# becomes "#!/bin/sh\r" and the container exits with "no such file or directory".
+*.sh text eol=lf

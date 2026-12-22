@@ -140,6 +140,8 @@ memory, so treat it as a lab viewer. How it works:
 - **Port already in use**: something else uses 3000, 8000, 5432 or 6333 (or 3001 and 4318 with the
   `observability` profile). Stop
   it, or change the left-hand port in `docker-compose.yml`, e.g. `"127.0.0.1:3001:3000"`.
+  For 5432 on Windows, see the
+  [Windows guide](demo/windows-guide.md#if-the-stack-does-not-start).
 - **Investigations report `unavailable_servers`**: an MCP server failed to
   start inside the backend. The backend log shows its error; the investigation
   still completes with what the other servers returned.
