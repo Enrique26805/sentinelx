@@ -46,6 +46,8 @@ docker compose up -d --build --wait
 The first build downloads and builds a lot and can take 10 minutes or more;
 later starts take seconds. `--wait` returns when every service is healthy.
 
+If it fails, see [If the stack does not start](#if-the-stack-does-not-start).
+
 ### 3. Check it
 
 ```powershell
@@ -94,6 +96,38 @@ actions. The video script runs it again live; this one is the backup.
 | Stop, keep data | `docker compose down` |
 | Start again | `docker compose up -d --wait` |
 | Start completely fresh (deletes data and the key) | `docker compose down -v`, then steps 2 and 4 again |
+
+### If the stack does not start
+
+**`ports are not available: exposing port TCP 127.0.0.1:5432`**: Windows has
+reserved that port, or another program (often a local PostgreSQL) is using it.
+The backend reaches the database inside Docker's own network, so the stack
+works without publishing the port. Turn it off with a local override file:
+
+```powershell
+Set-Content -Path docker-compose.override.yml -Value @"
+services:
+  postgres:
+    ports: !reset []
+"@
+docker compose up -d --build --wait
+```
+
+Compose reads `docker-compose.override.yml` by itself, and Git ignores it. The
+only thing you lose is connecting to the database from Windows itself, for
+example with pgAdmin. Delete the file to publish the port again.
+
+**`container sentinelx-backend-1 exited (255)`**: read the reason with
+`docker compose logs backend`. If it says
+`exec /usr/local/bin/backend-entrypoint: no such file or directory`, the startup
+script was built with Windows (CRLF) line endings: Linux then looks for a
+program called `/bin/sh` plus an invisible carriage return, which does not
+exist. The image build now removes them, so update and rebuild:
+
+```powershell
+git pull
+docker compose up -d --build --wait
+```
 
 ## Part B: score a real local model with Ollama
 

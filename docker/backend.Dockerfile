@@ -28,7 +28,11 @@ COPY src ./src
 COPY knowledge ./knowledge
 COPY docs/playbooks ./docs/playbooks
 COPY docker/backend-entrypoint.sh /usr/local/bin/backend-entrypoint
-RUN uv sync --locked --no-dev && chmod 0755 /usr/local/bin/backend-entrypoint
+# .gitattributes keeps the script's line endings as LF, but a Windows clone made
+# before it existed can still hold CRLF, which stops the container from starting.
+RUN uv sync --locked --no-dev \
+    && sed -i 's/\r$//' /usr/local/bin/backend-entrypoint \
+    && chmod 0755 /usr/local/bin/backend-entrypoint
 
 # Run as an unprivileged user; the data volume is the only writable place.
 RUN useradd --create-home --uid 10001 sentinelx \

@@ -12,3 +12,6 @@ data/
 
 # Local settings such as SENTINELX_API_KEY for docker compose (never commit)
 .env
+
+# Local Docker Compose changes (for example, a port that is taken)
+docker-compose.override.yml
