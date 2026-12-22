@@ -20,7 +20,7 @@ export function filterIncidents<T extends { status: string; severity: string }>(
 
 export const MOCK_ACTOR = "demo-admin";
 
-/** Make a mock API around its own store (tests make a fresh one each time). */
+/** Make a mock API around a store. The dashboard uses createSessionApi (session.ts), which builds on this. */
 export function createMockApi(store = new MockStore()): SentinelApi {
   return {
     kind: "mock",
@@ -104,13 +104,3 @@ export function createMockApi(store = new MockStore()): SentinelApi {
     },
   };
 }
-
-/**
- * One shared mock per server process, so changes survive page loads. It is
- * kept on `globalThis` because Next.js may load this module more than once
- * (for example once for pages and once for Route Handlers, or again after a
- * hot reload); a plain module variable would then give each copy its own data,
- * and the live-progress stream would not see an investigation a page started.
- */
-const globalStore = globalThis as typeof globalThis & { __sentinelxMockApi?: SentinelApi };
-export const mockApi: SentinelApi = (globalStore.__sentinelxMockApi ??= createMockApi());

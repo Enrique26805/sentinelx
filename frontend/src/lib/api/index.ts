@@ -1,8 +1,9 @@
 import "server-only";
+import { cookies } from "next/headers";
 import { connection } from "next/server";
 import type { SentinelApi } from "./client";
 import { createHttpApi } from "./http";
-import { mockApi } from "./mock/mockApi";
+import { createSessionApi, DEMO_COOKIE } from "./mock/session";
 
 let httpApi: SentinelApi | null = null;
 
@@ -21,9 +22,18 @@ let httpApi: SentinelApi | null = null;
 export async function getApi(): Promise<SentinelApi> {
   await connection();
   const url = process.env.SENTINELX_API_URL?.trim();
-  if (!url) return mockApi;
+  if (!url) return demoApi();
   httpApi ??= createHttpApi(url, fetch, apiKey() ?? undefined);
   return httpApi;
+}
+
+/** The mock API, with this visitor's own changes kept in a cookie (see mock/session.ts). */
+async function demoApi(): Promise<SentinelApi> {
+  const jar = await cookies();
+  return createSessionApi(jar.get(DEMO_COOKIE)?.value, (value) =>
+    // Only Server Actions change data, and only they may set cookies.
+    jar.set(DEMO_COOKIE, value, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 24 * 60 * 60 }),
+  );
 }
 
 /**

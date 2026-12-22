@@ -4,7 +4,8 @@
  * It copies the backend's rules (src/sentinelx/backend/services.py) so the
  * dashboard behaves the same against the mock as against the real API: a
  * status change writes a note, the timeline merges alerts and notes, and so
- * on. Data resets when the dev server restarts.
+ * on. In the running dashboard each request rebuilds its own store from the
+ * visitor's cookie (see session.ts).
  */
 
 import type {
@@ -100,9 +101,14 @@ export class MockStore {
     return structuredClone(this.audit.slice(0, limit));
   }
 
+  newInvestigationId(): number {
+    return this.nextInvestigationId;
+  }
+
   /** Start a replay of a recorded investigation (see mock/investigations.ts). */
-  startInvestigation(body: InvestigationCreate): Investigation {
-    const id = this.nextInvestigationId++;
+  startInvestigation(body: InvestigationCreate, id = this.newInvestigationId()): Investigation {
+    if (!Number.isInteger(id) || this.investigation(id)) throw new ConflictError(`Investigation ${id} cannot be started.`);
+    this.nextInvestigationId = Math.max(this.nextInvestigationId, id + 1);
     this.replays.set(id, { replay: { template: pickTemplate(body), startedAt: this.nowMs() }, body });
     return this.investigation(id)!;
   }
