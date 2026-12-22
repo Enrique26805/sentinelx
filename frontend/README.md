@@ -47,6 +47,17 @@ who the dashboard acts as.
 Both variables are read only on the dashboard's server; the browser never
 talks to the backend directly and never sees the key.
 
+In demo mode the server keeps no state. Your changes (notes, decisions,
+started investigations) are stored in a cookie in your own browser for a day,
+so every visitor has a separate demo. Clear the cookie `sentinelx_demo` to
+start over. The cookie is small: after many changes the oldest are forgotten.
+
+## Deploy the demo to Vercel
+
+Import the repository at [vercel.com/new](https://vercel.com/new), set **Root
+Directory** to `frontend`, and add no environment variables. The dashboard then
+runs on its built-in synthetic data.
+
 ## The API contract
 
 The backend publishes its API as OpenAPI in `docs/api/openapi.json`. After it

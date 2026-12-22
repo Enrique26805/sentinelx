@@ -11,7 +11,7 @@ export default defineConfig({
   testDir: "./e2e",
   timeout: 60_000,
   expect: { timeout: 10_000 },
-  fullyParallel: false, // the tests share one mock store, so run them in order
+  fullyParallel: false, // one server, one worker: keeps CI timing steady
   workers: 1,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",

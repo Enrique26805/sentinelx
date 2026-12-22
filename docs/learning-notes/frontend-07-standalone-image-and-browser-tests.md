@@ -70,10 +70,11 @@ app and doesn't break on a slow CI machine.
 
 ### Tests that share state
 
-The mock store lives in the server process, so tests that change data (a
-note, an approval) affect later tests. The suite runs in order on one worker,
-and each test is written to work whatever ran before: the approval test
-picks whichever action is first, and the note test uses a unique text.
+The mock store used to live in the server process, so tests that changed data
+(a note, an approval) affected later tests. The suite runs in order on one
+worker, and each test is written to work whatever ran before. Since demo
+changes moved into a cookie (see below), each test also starts clean, because
+Playwright gives every test a new browser context with no cookies.
 
 ### The bug the browser tests caught
 
@@ -84,10 +85,26 @@ once for the Route Handler that streams events. Each copy had its own
 in-memory store, so the stream asked a store that had never heard of the new
 investigation and answered 404.
 
-The fix keeps one store per process on `globalThis`
-(`lib/api/mock/mockApi.ts`). It only affected mock mode: with the real
-backend, both sides ask the same API. This is the kind of integration problem
-only an end-to-end test in a production-like build can catch.
+The first fix kept one store per process on `globalThis`. It only affected
+mock mode: with the real backend, both sides ask the same API. This is the
+kind of integration problem only an end-to-end test in a production-like
+build can catch.
+
+### The same bug, one level up: serverless hosting
+
+One store per process works in Docker, where there is one process. A
+serverless host such as Vercel runs the app as functions: the events stream is
+built as a separate function from the pages, and more than one copy of a
+function can run at once. Memory is not shared between them, so a started
+investigation or an approval could disappear on the next request.
+
+The fix is to keep no state on the server (`lib/api/mock/session.ts`). Each
+change is appended to a small log in the visitor's cookie, and each request
+rebuilds the store by replaying that log over the fixtures. The replay is
+deterministic (same log in, same store out), so any process can answer. It
+also means visitors to a public demo never see each other's notes. The cost:
+a cookie holds about 4 KB, so the oldest changes are forgotten when it fills
+up. A real multi-user app would use a shared database, as the backend does.
 
 ### Accessibility, automated and not
 

@@ -52,8 +52,8 @@ with the commands below. CI runs all of them on every pull request.
 
 The Playwright suite starts the built standalone dashboard (the same server the
 Docker image runs) in mock mode, so it needs no backend, and clicks through it
-like an analyst. It runs in order on one worker because the tests share one
-mock store. See
+like an analyst. It runs in order on one worker. Demo changes live in each test's
+own browser cookie, so tests do not affect each other. See
 [frontend milestone 7](learning-notes/frontend-07-standalone-image-and-browser-tests.md).
 
 | Area | File | Tests |
