@@ -376,7 +376,9 @@ uv run --locked python -m sentinelx.backend serve
 Admin actions (approval decisions, API keys, the audit log) need an API key;
 create one with `uv run --locked python -m sentinelx.backend create-key --name
 yourname --role admin` and send it as the `X-API-Key` header. Set
-`SENTINELX_AUTH_REQUIRED=true` to require a key for every request.
+`SENTINELX_AUTH_REQUIRED=true` to require a key for every request. With Docker
+Compose, put it in `.env`: see
+[docs/deployment.md](docs/deployment.md#require-an-api-key).
 
 Interactive docs are at `http://127.0.0.1:8000/docs`. Start an investigation
 with `POST /api/v1/investigations` (for example `{"target_ip": "203.0.113.45"}`)

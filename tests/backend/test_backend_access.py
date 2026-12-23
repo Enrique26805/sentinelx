@@ -1,5 +1,7 @@
 """API keys, roles, the audit log, case files and approval decisions."""
 
+import re
+
 import pytest
 
 from sentinelx.backend.auth import create_api_key
@@ -109,6 +111,44 @@ def test_required_auth_blocks_anonymous_requests(database_url):
         assert stream.status_code == 404  # authenticated; the investigation just doesn't exist
         # ...but only there: other routes ignore the query parameter.
         assert client.get(f"{API}/alerts", params={"api_key": key}).status_code == 401
+
+
+def test_every_route_except_health_needs_a_key(database_url):
+    """Walk the API contract, so a new route that forgets its role check fails here."""
+    with make_client(database_url, auth_required=True) as client:
+        unprotected = []
+        checked = 0
+        for path, operations in client.app.openapi()["paths"].items():
+            url = re.sub(r"{[^}]+}", "1", path)
+            for method in operations:
+                if path == f"{API}/health":
+                    continue
+                checked += 1
+                if client.request(method, url).status_code != 401:
+                    unprotected.append(f"{method.upper()} {path}")
+        assert checked > 20  # guards against the loop silently checking nothing
+        assert unprotected == []
+
+
+def test_updating_an_incident_needs_an_analyst_and_is_audited(client):
+    admin = new_key(client, "enrique", "admin")
+    analyst = new_key(client, "sam", "analyst")
+    viewer = new_key(client, "watcher", "viewer")
+    incident = client.post(f"{API}/incidents", json={"title": "x"}, headers=analyst).json()
+    url = f"{API}/incidents/{incident['id']}"
+    close = {"status": "closed"}
+
+    assert client.patch(url, json=close, headers=viewer).status_code == 403
+    assert client.patch(url, json=close, headers={"X-API-Key": "sx_wrong"}).status_code == 401
+    assert client.get(url, headers=viewer).json()["status"] == "open"
+
+    assert client.patch(url, json=close, headers=analyst).json()["status"] == "closed"
+    events = client.get(f"{API}/audit", params={"action": "incident.update"}, headers=admin).json()
+    assert events["total"] == 1  # the refused attempts changed nothing
+    event = events["items"][0]
+    assert (event["actor"], event["role"]) == ("sam", "analyst")
+    assert event["target"] == f"incident {incident['id']}"
+    assert event["detail"] == {"status": "closed"}
 
 
 def test_too_many_active_investigations_is_429(database_url):

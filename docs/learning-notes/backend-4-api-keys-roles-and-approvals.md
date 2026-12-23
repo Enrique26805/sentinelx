@@ -31,7 +31,10 @@ Authorisation is *may you do this?* (enrique's role is admin, so yes). A
 Permissions are attached to roles, and roles to keys, instead of listing
 permissions per person. Our roles are ordered, so each route only states its
 minimum (`Viewer`, `Analyst`, `Admin` dependencies in `auth.py`). FastAPI runs
-the check before the route, so a route cannot forget it.
+the check before the route. A route can still forget to declare one:
+`PATCH /incidents/{id}` did, so anyone could close an incident without a key
+and without an audit record. `test_every_route_except_health_needs_a_key` now
+calls every route in the API contract without a key and fails if one answers.
 
 ### Storing keys safely
 A key is 32 random bytes (`secrets.token_urlsafe`). We store only its SHA-256

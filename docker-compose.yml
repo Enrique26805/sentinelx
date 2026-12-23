@@ -56,6 +56,9 @@ services:
       SENTINELX_DATABASE_URL: postgresql+psycopg://sentinelx:sentinelx@postgres:5432/sentinelx
       SENTINELX_QDRANT_URL: http://qdrant:6333
       SENTINELX_CORS_ORIGINS: http://localhost:3000
+      # Set to true (in .env) to require an API key for every request except the
+      # health check. See docs/deployment.md, "Require an API key".
+      SENTINELX_AUTH_REQUIRED: ${SENTINELX_AUTH_REQUIRED:-false}
       # Used only by the agent's LLM planner (profile "llm").
       OLLAMA_HOST: http://ollama:11434
       # OpenTelemetry: off unless you set SENTINELX_OTEL_ENABLED=true when
