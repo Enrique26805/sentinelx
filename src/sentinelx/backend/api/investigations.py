@@ -8,7 +8,7 @@ from fastapi.responses import StreamingResponse
 
 from sentinelx.backend import investigations, schemas
 from sentinelx.backend.api.deps import SessionDep
-from sentinelx.backend.auth import Analyst, Viewer, audit, require
+from sentinelx.backend.auth import Analyst, Viewer, audit, get_stream_principal, require
 
 router = APIRouter(prefix="/investigations", tags=["investigations"])
 
@@ -98,7 +98,7 @@ def _sse(event: str, data: dict) -> str:
 @router.get(
     "/{investigation_id}/events",
     response_class=StreamingResponse,
-    dependencies=[Depends(require("viewer"))],
+    dependencies=[Depends(require("viewer", get_stream_principal))],
     responses={
         200: {
             "description": (

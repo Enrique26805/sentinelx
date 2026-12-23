@@ -111,6 +111,10 @@ def test_required_auth_blocks_anonymous_requests(database_url):
         assert stream.status_code == 404  # authenticated; the investigation just doesn't exist
         # ...but only there: other routes ignore the query parameter.
         assert client.get(f"{API}/alerts", params={"api_key": key}).status_code == 401
+        # A path that merely ends in /events is not the stream (here a case ID).
+        lookalike = f"{API}/cases/events"
+        assert client.get(lookalike, params={"api_key": key}).status_code == 401
+        assert client.get(lookalike, headers=viewer).status_code == 404
 
 
 def test_every_route_except_health_needs_a_key(database_url):

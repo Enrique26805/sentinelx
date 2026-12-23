@@ -17,6 +17,7 @@ not, so a fast hash is enough.)
 import hashlib
 import hmac
 import secrets
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Annotated, Any
 
@@ -82,16 +83,7 @@ def _lookup(session: Session, presented: str) -> ApiKey | None:
     return row
 
 
-def get_principal(
-    request: Request,
-    session: SessionDep,
-    header_key: Annotated[str | None, Security(api_key_header)] = None,
-) -> Principal:
-    # Browsers' EventSource cannot send headers, so the live stream may pass
-    # the key as ?api_key=. Query strings can end up in logs; prefer the header.
-    presented = header_key or (
-        request.query_params.get("api_key") if request.url.path.endswith("/events") else None
-    )
+def _authenticate(request: Request, session: Session, presented: str | None) -> Principal:
     if presented:
         row = _lookup(session, presented)
         if row is None:
@@ -112,11 +104,36 @@ def get_principal(
     return ANONYMOUS
 
 
-def require(role: str):
-    """Build a dependency that allows only callers with at least `role`."""
+def get_principal(
+    request: Request,
+    session: SessionDep,
+    header_key: Annotated[str | None, Security(api_key_header)] = None,
+) -> Principal:
+    """Identify the caller from the X-API-Key header only."""
+    return _authenticate(request, session, header_key)
+
+
+def get_stream_principal(
+    request: Request,
+    session: SessionDep,
+    header_key: Annotated[str | None, Security(api_key_header)] = None,
+) -> Principal:
+    """Like get_principal, but also accept the key as ?api_key=.
+
+    Only for the live event stream: browsers' EventSource cannot send headers.
+    Query strings can end up in logs, so every other route ignores them.
+    """
+    return _authenticate(request, session, header_key or request.query_params.get("api_key"))
+
+
+def require(role: str, identify: Callable[..., Principal] = get_principal):
+    """Build a dependency that allows only callers with at least `role`.
+
+    `identify` is the dependency that works out who is calling.
+    """
     minimum = ROLES.index(role)
 
-    def check(principal: Annotated[Principal, Depends(get_principal)]) -> Principal:
+    def check(principal: Annotated[Principal, Depends(identify)]) -> Principal:
         if role == "admin" and not principal.authenticated:
             raise HTTPException(
                 status.HTTP_401_UNAUTHORIZED,
