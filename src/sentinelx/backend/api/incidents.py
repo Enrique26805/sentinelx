@@ -42,10 +42,18 @@ def get_incident(_: Viewer, session: SessionDep, incident_id: int) -> schemas.In
 
 @router.patch("/{incident_id}", response_model=schemas.IncidentRead)
 def update_incident(
-    session: SessionDep, incident_id: int, body: schemas.IncidentUpdate
+    principal: Analyst, session: SessionDep, incident_id: int, body: schemas.IncidentUpdate
 ) -> schemas.IncidentRead:
     """Change title, description, severity or status; changes are logged as notes."""
-    return schemas.IncidentRead.model_validate(services.update_incident(session, incident_id, body))
+    incident = services.update_incident(session, incident_id, body)
+    audit(
+        session,
+        principal,
+        "incident.update",
+        f"incident {incident_id}",
+        body.model_dump(exclude_none=True),
+    )
+    return schemas.IncidentRead.model_validate(incident)
 
 
 @router.post("/{incident_id}/alerts", response_model=schemas.IncidentRead)

@@ -125,6 +125,14 @@ jobs:
         run: docker compose up -d --build --wait --wait-timeout 300
       - name: Smoke-test the running stack
         run: python3 scripts/smoke_test.py
+      - name: Check that SENTINELX_AUTH_REQUIRED reaches the backend
+        env:
+          SENTINELX_AUTH_REQUIRED: "true"
+        run: |
+          docker compose up -d --wait --wait-timeout 120 backend
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/v1/alerts)
+          echo "GET /alerts without a key: $code"
+          test "$code" = 401
       - name: Show logs if something failed
         if: failure()
         run: docker compose logs --no-color

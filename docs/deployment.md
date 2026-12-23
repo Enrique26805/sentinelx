@@ -104,6 +104,29 @@ Then restart the dashboard with `docker compose up -d frontend`.
 Compose passes the key to the dashboard's server only; the browser never sees
 it. `docker compose down -v` deletes the database and with it the key.
 
+## Require an API key
+
+By default a request without a key acts as an analyst. To make the API refuse
+such requests, first save an admin key as described above (otherwise the
+dashboard is refused too), then add a second line to the same `.env` file.
+macOS or Linux:
+
+```bash
+echo "SENTINELX_AUTH_REQUIRED=true" >> .env
+```
+
+PowerShell (`Add-Content`, because `Set-Content` would replace your saved key):
+
+```powershell
+Add-Content -Path .env -Value "SENTINELX_AUTH_REQUIRED=true"
+```
+
+Restart with `docker compose up -d` and check that
+`http://localhost:8000/api/v1/health` shows `"auth_required":true`. Only that
+health check still answers without a key. `scripts/smoke_test.py` sends no key,
+so it fails while this is on. To turn it off, delete the line and run
+`docker compose up -d` again.
+
 ## Optional: tracing and metrics
 
 ```shell

@@ -4403,6 +4403,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
         "summary": "Update Incident",
         "tags": [
           "incidents"
