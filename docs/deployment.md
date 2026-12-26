@@ -43,6 +43,13 @@ skip alerts already stored), and starts the API. Its health check
 
 - **Every port is bound to 127.0.0.1**, so other computers cannot reach the
   services. Do not change that while the passwords are the lab defaults.
+- **The API refuses other websites.** It only answers to the names `localhost`,
+  `127.0.0.1`, `[::1]` and `backend` (anything else is a `400`), and refuses
+  changes sent by a web page other than the dashboard or its own `/docs` page
+  (a `403`). Programs such as `curl` are not web pages and work as before. To
+  use another name, list every name in `SENTINELX_ALLOWED_HOSTS`, for example
+  `localhost,127.0.0.1,[::1],backend,soc.lan`. Dashboard addresses are listed in
+  `SENTINELX_CORS_ORIGINS`.
 - **Containers run as unprivileged users** (`sentinelx` and `node`), and only
   the `/data` volume is writable by the backend.
 - **The browser never talks to the API.** The dashboard's server calls the
@@ -168,6 +175,11 @@ memory, so treat it as a lab viewer. How it works:
 - **Investigations report `unavailable_servers`**: an MCP server failed to
   start inside the backend. The backend log shows its error; the investigation
   still completes with what the other servers returned.
+- **A failed investigation shows only a reference**, such as
+  `Reference: 3f9a1c07`: the full error is in the backend's log. Find it with
+  `docker compose logs backend`, then search for the reference.
+- **The API answers `Invalid host header`**: you opened it under a name it does
+  not know. See `SENTINELX_ALLOWED_HOSTS` under "Security choices".
 - **Behind a corporate proxy, `docker compose build` cannot download
   packages**: give Docker your proxy settings (Docker Desktop > Settings >
   Resources > Proxies) and make sure your company's certificate is trusted.

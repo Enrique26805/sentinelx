@@ -6,10 +6,11 @@ tables, objects map to rows. An *engine* manages the pool of connections; a
 """
 
 from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 
 import sqlalchemy
-from sqlalchemy import JSON, DateTime, Engine, event
+from sqlalchemy import JSON, DateTime, Engine, event, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from sqlalchemy.types import TypeDecorator
@@ -72,6 +73,32 @@ def make_engine(database_url: str) -> Engine:
 
 def make_session_factory(engine: Engine) -> sessionmaker[Session]:
     return sessionmaker(bind=engine, expire_on_commit=False)
+
+
+@contextmanager
+def exclusive(session: Session, lock_id: int) -> Iterator[None]:
+    """Run a block in a transaction that only one caller at a time can be in.
+
+    Use it when a decision ("is there a free slot?") and the write that depends
+    on it must happen as one step. Commit inside the block. Other callers wait
+    until this one commits or fails, then see its result. The lock is held by
+    the database, so it also works across several API processes.
+    """
+    session.rollback()  # start clean: SQLite cannot begin inside a transaction
+    if session.get_bind().dialect.name == "postgresql":
+        # An "advisory" lock protects an idea rather than a table: only callers
+        # that ask for the same number wait for each other.
+        session.execute(text("SELECT pg_advisory_xact_lock(:id)"), {"id": lock_id})
+    else:
+        # SQLite allows one writer at a time; IMMEDIATE takes that place now
+        # instead of at the first write, which would be after the count.
+        session.execute(text("BEGIN IMMEDIATE"))
+    try:
+        yield
+    except Exception:
+        # Let the next caller in now, not when the whole request has ended.
+        session.rollback()
+        raise
 
 
 def session_scope(factory: sessionmaker[Session]) -> Iterator[Session]:

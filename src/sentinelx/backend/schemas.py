@@ -7,17 +7,24 @@ input and to generate the OpenAPI contract in docs/api/openapi.json.
 """
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
-    IPvAnyAddress,
     field_validator,
     model_validator,
 )
 
+from sentinelx.backend.validation import (
+    IPAddress,
+    RequestModel,
+    RowId,
+    Timestamp,
+    check_details_size,
+)
 from sentinelx.investigation import models as engine_models
 from sentinelx.investigation.iocs import extract
 
@@ -31,6 +38,12 @@ Confidence = Literal["observed", "derived", "external", "hypothesis"]
 StepKind = Literal["status", "tool_call", "denied", "error"]
 
 
+# Size limits for alerts. SentinelX's own detections stay far below them.
+UserName = Annotated[str, Field(max_length=256)]
+EventId = Annotated[str, Field(max_length=128)]
+MAX_DESCRIPTION = 10_000
+
+
 class ORMModel(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -38,6 +51,11 @@ class ORMModel(BaseModel):
 class Technique(BaseModel):
     id: str = Field(examples=["T1110.001"])
     name: str = Field(examples=["Brute Force: Password Guessing"])
+
+
+class TechniqueInput(BaseModel):
+    id: str = Field(max_length=32, examples=["T1110.001"])
+    name: str = Field(max_length=200, examples=["Brute Force: Password Guessing"])
 
 
 class Health(BaseModel):
@@ -50,28 +68,23 @@ class Health(BaseModel):
 # --- Alerts -----------------------------------------------------------------
 
 
-class AlertCreate(BaseModel):
+class AlertCreate(RequestModel):
     rule: str = Field(min_length=1, max_length=100)
     source: str = Field(default="api", min_length=1, max_length=50)
     severity: Severity
-    src_ip: IPvAnyAddress | None = None
-    users: list[str] = Field(default_factory=list)
-    first_seen: datetime
-    last_seen: datetime
-    techniques: list[Technique] = Field(default_factory=list)
-    event_ids: list[str] = Field(default_factory=list)
-    summary: str = Field(min_length=1)
-    details: dict[str, Any] = Field(default_factory=dict)
-
-    @field_validator("first_seen", "last_seen")
-    @classmethod
-    def require_timezone(cls, value: datetime) -> datetime:
-        if value.tzinfo is None:
-            raise ValueError("timestamp must include a timezone, for example 'Z'")
-        return value
+    src_ip: IPAddress | None = None
+    users: list[UserName] = Field(default_factory=list, max_length=200)
+    first_seen: Timestamp
+    last_seen: Timestamp
+    techniques: list[TechniqueInput] = Field(default_factory=list, max_length=50)
+    event_ids: list[EventId] = Field(default_factory=list, max_length=1000)
+    summary: str = Field(min_length=1, max_length=2000)
+    details: Annotated[dict[str, Any], AfterValidator(check_details_size)] = Field(
+        default_factory=dict, description="Free-form data, at most 64 KB as JSON."
+    )
 
 
-class AlertUpdate(BaseModel):
+class AlertUpdate(RequestModel):
     status: AlertStatus
 
 
@@ -111,26 +124,26 @@ class AlertImportResult(BaseModel):
 # --- Incidents --------------------------------------------------------------
 
 
-class IncidentCreate(BaseModel):
+class IncidentCreate(RequestModel):
     title: str = Field(min_length=1, max_length=200)
-    description: str = ""
+    description: str = Field(default="", max_length=MAX_DESCRIPTION)
     # Leave empty to use the highest severity among the linked alerts.
     severity: Severity | None = None
-    alert_ids: list[int] = Field(default_factory=list)
+    alert_ids: list[RowId] = Field(default_factory=list, max_length=1000)
 
 
-class IncidentUpdate(BaseModel):
+class IncidentUpdate(RequestModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=MAX_DESCRIPTION)
     severity: Severity | None = None
     status: IncidentStatus | None = None
 
 
-class IncidentAlertLink(BaseModel):
-    alert_ids: list[int] = Field(min_length=1)
+class IncidentAlertLink(RequestModel):
+    alert_ids: list[RowId] = Field(min_length=1, max_length=1000)
 
 
-class NoteCreate(BaseModel):
+class NoteCreate(RequestModel):
     message: str = Field(min_length=1, max_length=5000)
 
 
@@ -197,7 +210,7 @@ class Timeline(BaseModel):
 # --- Investigations ---------------------------------------------------------
 
 
-class InvestigationCreate(BaseModel):
+class InvestigationCreate(RequestModel):
     """Start an investigation.
 
     `engine` mode (the default) runs SentinelX's deterministic investigation
@@ -211,9 +224,9 @@ class InvestigationCreate(BaseModel):
 
     mode: InvestigationMode = "engine"
     request: str = Field(default="", max_length=2000)
-    target_ip: IPvAnyAddress | None = None
+    target_ip: IPAddress | None = None
     target_user: str | None = Field(default=None, min_length=1, max_length=100)
-    incident_id: int | None = None
+    incident_id: RowId | None = None
     open_case: bool = Field(
         default=False,
         description="File a case in the incident response store (with approval requests "
@@ -366,7 +379,7 @@ class WhoAmI(BaseModel):
     auth_required: bool
 
 
-class ApiKeyCreate(BaseModel):
+class ApiKeyCreate(RequestModel):
     name: str = Field(min_length=1, max_length=100)
     role: Role
 
@@ -424,7 +437,7 @@ class Approval(BaseModel):
     )
 
 
-class ApprovalDecision(BaseModel):
+class ApprovalDecision(RequestModel):
     decision: Literal["approved", "rejected"]
     note: str = Field(default="", max_length=2000)
 

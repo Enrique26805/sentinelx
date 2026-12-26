@@ -31,6 +31,6 @@ def client(database_url: str):
     app = create_app(
         type(settings)(database_url=database_url, siem_dir=settings.siem_dir, cors_origins=())
     )
-    with TestClient(app) as test_client:
+    with TestClient(app, base_url="http://localhost") as test_client:
         yield test_client
     app.state.engine.dispose()

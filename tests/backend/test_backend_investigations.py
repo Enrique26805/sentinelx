@@ -43,7 +43,7 @@ def make_client(database_url, runners):
         runners=runners,
         gateway=LocalGateway(),
     )
-    return TestClient(app)
+    return TestClient(app, base_url="http://localhost")
 
 
 @pytest.fixture
@@ -136,7 +136,8 @@ def test_runner_error_marks_investigation_failed(database_url):
     with make_client(database_url, {"agent": failing_agent}) as client:
         body = finished(client, mode="agent", request="Investigate jsmith")
     assert body["status"] == "failed"
-    assert "Ollama is not running" in body["error"]
+    assert "internal error" in body["error"]
+    assert "Ollama is not running" not in body["error"]
     assert body["steps"][-1]["kind"] == "error"
     assert body["report"] is None
 

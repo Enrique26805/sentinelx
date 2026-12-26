@@ -66,13 +66,16 @@
         "properties": {
           "details": {
             "additionalProperties": true,
+            "description": "Free-form data, at most 64 KB as JSON.",
             "title": "Details",
             "type": "object"
           },
           "event_ids": {
             "items": {
+              "maxLength": 128,
               "type": "string"
             },
+            "maxItems": 1000,
             "title": "Event Ids",
             "type": "array"
           },
@@ -122,21 +125,25 @@
             "title": "Src Ip"
           },
           "summary": {
+            "maxLength": 2000,
             "minLength": 1,
             "title": "Summary",
             "type": "string"
           },
           "techniques": {
             "items": {
-              "$ref": "#/components/schemas/Technique"
+              "$ref": "#/components/schemas/TechniqueInput"
             },
+            "maxItems": 50,
             "title": "Techniques",
             "type": "array"
           },
           "users": {
             "items": {
+              "maxLength": 256,
               "type": "string"
             },
+            "maxItems": 200,
             "title": "Users",
             "type": "array"
           }
@@ -1461,8 +1468,11 @@
         "properties": {
           "alert_ids": {
             "items": {
+              "maximum": 2147483647.0,
+              "minimum": 1.0,
               "type": "integer"
             },
+            "maxItems": 1000,
             "minItems": 1,
             "title": "Alert Ids",
             "type": "array"
@@ -1478,13 +1488,17 @@
         "properties": {
           "alert_ids": {
             "items": {
+              "maximum": 2147483647.0,
+              "minimum": 1.0,
               "type": "integer"
             },
+            "maxItems": 1000,
             "title": "Alert Ids",
             "type": "array"
           },
           "description": {
             "default": "",
+            "maxLength": 10000,
             "title": "Description",
             "type": "string"
           },
@@ -1710,6 +1724,7 @@
           "description": {
             "anyOf": [
               {
+                "maxLength": 10000,
                 "type": "string"
               },
               {
@@ -1776,6 +1791,8 @@
           "incident_id": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -3017,6 +3034,32 @@
         "title": "Technique",
         "type": "object"
       },
+      "TechniqueInput": {
+        "properties": {
+          "id": {
+            "examples": [
+              "T1110.001"
+            ],
+            "maxLength": 32,
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "Brute Force: Password Guessing"
+            ],
+            "maxLength": 200,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "TechniqueInput",
+        "type": "object"
+      },
       "TechniqueMapping": {
         "properties": {
           "evidence_ids": {
@@ -3362,6 +3405,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maximum": 2147483647,
+                  "minimum": 1,
                   "type": "integer"
                 },
                 {
@@ -3389,6 +3434,7 @@
             "required": false,
             "schema": {
               "default": 0,
+              "maximum": 2147483647,
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
@@ -3509,6 +3555,8 @@
             "name": "alert_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Alert Id",
               "type": "integer"
             }
@@ -3554,6 +3602,8 @@
             "name": "alert_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Alert Id",
               "type": "integer"
             }
@@ -3794,6 +3844,8 @@
             "name": "key_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Key Id",
               "type": "integer"
             }
@@ -3993,6 +4045,7 @@
             "required": false,
             "schema": {
               "default": 0,
+              "maximum": 2147483647,
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
@@ -4227,6 +4280,7 @@
             "required": false,
             "schema": {
               "default": 0,
+              "maximum": 2147483647,
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
@@ -4320,6 +4374,8 @@
             "name": "incident_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Incident Id",
               "type": "integer"
             }
@@ -4366,6 +4422,8 @@
             "name": "incident_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Incident Id",
               "type": "integer"
             }
@@ -4423,6 +4481,8 @@
             "name": "incident_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Incident Id",
               "type": "integer"
             }
@@ -4480,6 +4540,8 @@
             "name": "incident_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Incident Id",
               "type": "integer"
             }
@@ -4538,6 +4600,8 @@
             "name": "incident_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Incident Id",
               "type": "integer"
             }
@@ -4609,6 +4673,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maximum": 2147483647,
+                  "minimum": 1,
                   "type": "integer"
                 },
                 {
@@ -4636,6 +4702,7 @@
             "required": false,
             "schema": {
               "default": 0,
+              "maximum": 2147483647,
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
@@ -4730,6 +4797,8 @@
             "name": "investigation_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Investigation Id",
               "type": "integer"
             }
@@ -4778,6 +4847,8 @@
             "name": "investigation_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Investigation Id",
               "type": "integer"
             }
@@ -4792,7 +4863,7 @@
                 }
               }
             },
-            "description": "A Server-Sent Events stream. Event types: `step` (StepRead), `evidence` (EvidenceRead), `status` ({status}) and finally `end` (InvestigationSummary). Lines starting with ':' are keep-alives. Browsers' EventSource cannot send headers, so this endpoint also accepts the API key as an `api_key` query parameter."
+            "description": "A Server-Sent Events stream. Event types: `step` (StepRead), `evidence` (EvidenceRead), `status` ({status}) and finally `end` (InvestigationSummary). Lines starting with ':' are keep-alives. Browsers' EventSource cannot send headers, so this endpoint also accepts the API key as an `api_key` query parameter. The stream closes without an `end` event if that key is revoked."
           },
           "422": {
             "content": {
@@ -4825,6 +4896,8 @@
             "name": "investigation_id",
             "required": true,
             "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
               "title": "Investigation Id",
               "type": "integer"
             }

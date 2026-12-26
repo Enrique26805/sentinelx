@@ -8,7 +8,9 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 
 from sentinelx import telemetry
@@ -16,6 +18,7 @@ from sentinelx.backend.api import access, alerts, cases, health, incidents, inte
 from sentinelx.backend.config import Settings, get_settings
 from sentinelx.backend.db import make_engine, make_session_factory
 from sentinelx.backend.gateway import Gateway, LiveGateway
+from sentinelx.backend.guard import OriginCheckMiddleware
 from sentinelx.backend.investigations import DEFAULT_RUNNERS, Runner, mark_interrupted
 from sentinelx.backend.services import ConflictError, NotFoundError
 
@@ -26,6 +29,12 @@ REST API for SentinelX, a learning project that investigates **synthetic**
 security data. It stores alerts and incidents in PostgreSQL and serves the
 dashboard. Nothing here connects to real systems or takes response actions.
 """
+
+
+def _printable(value: str | int) -> str | int:
+    if isinstance(value, str):
+        return value.encode("utf-8", "backslashreplace").decode()
+    return value
 
 
 def create_app(
@@ -41,6 +50,12 @@ def create_app(
     )
     engine = make_engine(settings.database_url)
     session_factory = make_session_factory(engine)
+    # Investigations and live streams use the database from the server's event
+    # loop, the one thread that also finishes every request. If they shared the
+    # requests' connections, a burst could take them all: the loop would then
+    # wait for a connection that only the loop itself can free. With their own
+    # connections they never wait for a request.
+    loop_engine = make_engine(settings.database_url)
     gateway = gateway or LiveGateway()
 
     @asynccontextmanager
@@ -51,6 +66,7 @@ def create_app(
         yield
         await gateway.close()
         engine.dispose()
+        loop_engine.dispose()
 
     app = FastAPI(
         title="SentinelX API", version="0.1.0", description=DESCRIPTION, lifespan=lifespan
@@ -58,6 +74,7 @@ def create_app(
     app.state.settings = settings
     app.state.engine = engine
     app.state.session_factory = session_factory
+    app.state.loop_session_factory = make_session_factory(loop_engine)
     app.state.runners = runners or DEFAULT_RUNNERS
     app.state.gateway = gateway
 
@@ -67,6 +84,28 @@ def create_app(
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    # The middleware added last runs first: host check, origin check, then CORS.
+    app.add_middleware(OriginCheckMiddleware, allowed_origins=settings.cors_origins)
+    app.add_middleware(
+        TrustedHostMiddleware, allowed_hosts=list(settings.allowed_hosts), www_redirect=False
+    )
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(_: Request, error: RequestValidationError) -> JSONResponse:
+        # FastAPI's default answer repeats the refused value. If that value is
+        # NaN or broken text, writing the answer fails too and the 422 becomes a
+        # 500. Say where the problem is and what is wrong, without the value.
+        detail = [
+            {
+                "type": item["type"],
+                "loc": [_printable(part) for part in item["loc"]],
+                "msg": _printable(item["msg"]),
+            }
+            for item in error.errors()
+        ]
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": detail}
+        )
 
     # Turn service-layer errors into HTTP status codes in one place, so each
     # route does not need its own try/except.

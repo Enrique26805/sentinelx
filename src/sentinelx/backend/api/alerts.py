@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Query, Request, status
 from sentinelx.backend import schemas, services
 from sentinelx.backend.api.deps import SessionDep
 from sentinelx.backend.auth import Analyst, Viewer, audit
+from sentinelx.backend.validation import CleanText, Offset, PathId, QueryId
 from sentinelx.config import GENERATE_HINT
 
 router = APIRouter(prefix="/alerts", tags=["alerts"])
@@ -16,10 +17,10 @@ def list_alerts(
     session: SessionDep,
     severity: schemas.Severity | None = None,
     status_filter: Annotated[schemas.AlertStatus | None, Query(alias="status")] = None,
-    src_ip: str | None = None,
-    incident_id: int | None = None,
+    src_ip: CleanText | None = None,
+    incident_id: QueryId | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Offset = 0,
 ) -> schemas.AlertPage:
     """List alerts, newest first, with optional filters."""
     items, total = services.list_alerts(
@@ -67,13 +68,13 @@ def import_alerts(
 
 
 @router.get("/{alert_id}", response_model=schemas.AlertRead)
-def get_alert(_: Viewer, session: SessionDep, alert_id: int) -> schemas.AlertRead:
+def get_alert(_: Viewer, session: SessionDep, alert_id: PathId) -> schemas.AlertRead:
     return schemas.AlertRead.model_validate(services.get_alert(session, alert_id))
 
 
 @router.patch("/{alert_id}", response_model=schemas.AlertRead)
 def update_alert(
-    principal: Analyst, session: SessionDep, alert_id: int, body: schemas.AlertUpdate
+    principal: Analyst, session: SessionDep, alert_id: PathId, body: schemas.AlertUpdate
 ) -> schemas.AlertRead:
     alert = services.update_alert(session, alert_id, body)
     audit(session, principal, "alert.update", f"alert {alert_id}", body.model_dump())

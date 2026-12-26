@@ -59,6 +59,10 @@ services:
       # Set to true (in .env) to require an API key for every request except the
       # health check. See docs/deployment.md, "Require an API key".
       SENTINELX_AUTH_REQUIRED: ${SENTINELX_AUTH_REQUIRED:-false}
+      # Names the API answers to, comma-separated. Empty means localhost,
+      # 127.0.0.1, [::1] and backend (what the dashboard calls it). If you set
+      # it, keep 127.0.0.1 (the health check) and backend.
+      SENTINELX_ALLOWED_HOSTS: ${SENTINELX_ALLOWED_HOSTS:-}
       # Used only by the agent's LLM planner (profile "llm").
       OLLAMA_HOST: http://ollama:11434
       # OpenTelemetry: off unless you set SENTINELX_OTEL_ENABLED=true when

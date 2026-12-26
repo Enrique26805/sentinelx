@@ -26,7 +26,7 @@ def traced_client(database_url):
         runners={"engine": engine},
         gateway=LocalGateway(),
     )
-    return TestClient(app)
+    return TestClient(app, base_url="http://localhost")
 
 
 def server_spans(otel):

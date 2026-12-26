@@ -11,6 +11,7 @@ from sentinelx.backend.auth import Admin, Viewer, audit, create_api_key
 from sentinelx.backend.db import utcnow
 from sentinelx.backend.models import ApiKey, AuditEvent
 from sentinelx.backend.services import NotFoundError
+from sentinelx.backend.validation import CleanText, Offset, PathId
 
 router = APIRouter(tags=["access"])
 
@@ -44,7 +45,7 @@ def create_key(
 
 
 @router.delete("/api-keys/{key_id}", response_model=schemas.ApiKeyRead)
-def revoke_key(principal: Admin, session: SessionDep, key_id: int) -> schemas.ApiKeyRead:
+def revoke_key(principal: Admin, session: SessionDep, key_id: PathId) -> schemas.ApiKeyRead:
     """Revoke a key. It stays listed (for the audit trail) but stops working."""
     row = session.get(ApiKey, key_id)
     if row is None:
@@ -59,9 +60,9 @@ def revoke_key(principal: Admin, session: SessionDep, key_id: int) -> schemas.Ap
 def list_audit(
     _: Admin,
     session: SessionDep,
-    action: str | None = None,
+    action: CleanText | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Offset = 0,
 ) -> schemas.AuditPage:
     """Who changed what through the API, newest first."""
     query = select(AuditEvent)
