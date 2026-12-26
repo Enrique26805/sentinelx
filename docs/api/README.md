@@ -8,6 +8,12 @@ generated from the FastAPI code. The dashboard builds against it.
 - Lists return `{items, total, limit, offset}`; page with `limit` and `offset`.
 - Errors return `{"detail": ...}`: `404` not found, `409` conflict with a
   rule (duplicate alert, alert already in another incident), `422` invalid input.
+- IDs and offsets go up to 2147483647, and timestamps must be between 1970 and
+  2099. Text must be valid Unicode without NUL characters, and numbers cannot be
+  `NaN` or `Infinity`. An alert's `details` can be 64 KB; the other size limits
+  are in `openapi.json`.
+- The API answers only to the host names in `SENTINELX_ALLOWED_HOSTS` (`400`
+  otherwise). Changes sent by a web page on another site get a `403`.
 
 Investigations default to `"mode": "engine"` (deterministic, no AI model);
 their report carries `verdict`, `severity`, `score`, `severity_rationale`,
@@ -17,6 +23,9 @@ Investigations run in the background: `POST /investigations` returns `202`
 with status `queued`. Follow `GET /investigations/{id}/events`, a
 Server-Sent Events stream with `step`, `evidence`, `status` and a final `end`
 event (use the browser's `EventSource`), or poll `GET /investigations/{id}`.
+The stream closes without `end` if its API key is revoked. A failed
+investigation's `error` is a short message, usually with a reference that leads to
+the full error in the server log.
 
 Lookups through the MCP servers: `GET /anomalies`, `/anomalies/ip/{ip}`,
 `/threat-intel?type=ip|domain|sha256|cve&value=`, `/knowledge/search?q=`,

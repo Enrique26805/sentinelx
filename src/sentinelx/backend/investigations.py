@@ -19,7 +19,9 @@ and stores its result. Tool permissions come from sentinelx.mcp_client's
 policy (the engine uses the "workflow" role, the AI agent the "agent" role).
 """
 
+import logging
 import os
+import secrets
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -34,7 +36,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from sentinelx import telemetry
 from sentinelx.backend import schemas
-from sentinelx.backend.db import utcnow
+from sentinelx.backend.db import exclusive, utcnow
 from sentinelx.backend.models import (
     Evidence,
     Incident,
@@ -44,6 +46,13 @@ from sentinelx.backend.models import (
 )
 from sentinelx.backend.services import NotFoundError
 from sentinelx.investigation import Entity, InvestigationResult, extract
+
+logger = logging.getLogger(__name__)
+
+# Any fixed number works, as long as nothing else uses it for its own lock.
+START_LOCK_ID = 7_301_001
+
+INTERNAL_ERROR = "The investigation failed because of an internal error."
 
 SYNTHETIC_LIMITATION = "All SentinelX data is synthetic; nothing was checked on real systems."
 
@@ -69,6 +78,18 @@ DERIVED_TOOLS = frozenset(
     }
 )
 ENTITY_ARGUMENTS = ("ip", "source_ip", "username", "hostname", "domain", "sha256", "cve_id")
+
+
+class InvestigationError(Exception):
+    """A failure whose message is written for the analyst and safe to show.
+
+    Any other exception may name files, addresses or library internals, so its
+    text goes to the server log only.
+    """
+
+
+class LimitReachedError(Exception):
+    """Raised when the maximum number of investigations is already active."""
 
 
 @dataclass(frozen=True)
@@ -302,7 +323,9 @@ async def run_engine(
     """Run the deterministic engine over the MCP servers and record progress."""
     seeds = seeds_for(spec)
     if not seeds:
-        raise ValueError("No indicator (IP, user, host, domain, hash or CVE) to investigate.")
+        raise InvestigationError(
+            "No indicator (IP, user, host, domain, hash or CVE) to investigate."
+        )
     pending_arguments: dict[str, dict[str, Any]] = {}
 
     async def progress(kind: str, payload: dict[str, Any]) -> None:
@@ -410,12 +433,12 @@ async def run_agent(
                 request, planner=planner, approval_mode="defer", progress=progress
             )
         except ConnectionError as error:
-            raise RuntimeError(
-                f"Could not reach Ollama ({error}). Start Ollama and run "
+            raise InvestigationError(
+                f"Could not reach Ollama. Start Ollama and run "
                 f"'ollama pull {model_name}', or use the heuristic planner."
             ) from error
         if run.status == "no_indicators" or run.assessment is None:
-            raise ValueError("The request names no IP, user, host, domain, hash or CVE.")
+            raise InvestigationError("The request names no IP, user, host, domain, hash or CVE.")
         if spec.open_case:
             case = await open_case(run.assessment, connected.call)
             if case.get("incident_id"):
@@ -542,31 +565,42 @@ class DatabaseRecorder:
 # --- Service functions used by the API --------------------------------------
 
 
-def create_investigation(session: Session, data: schemas.InvestigationCreate) -> Investigation:
-    if data.incident_id is not None and session.get(Incident, data.incident_id) is None:
-        raise NotFoundError(f"Incident {data.incident_id} not found.")
-    investigation = Investigation(
-        incident_id=data.incident_id,
-        mode=data.mode,
-        status="queued",
-        request=data.request.strip(),
-        target_ip=str(data.target_ip) if data.target_ip is not None else None,
-        target_user=data.target_user,
-        open_case=data.open_case,
-        planner=(data.planner or "heuristic") if data.mode == "agent" else None,
-    )
-    session.add(investigation)
-    if data.incident_id is not None:
-        session.flush()  # assigns investigation.id
-        session.add(
-            IncidentNote(
-                incident_id=data.incident_id,
-                kind="investigation",
-                message=f"Investigation {investigation.id} started ({data.mode} mode).",
-                data={"investigation_id": investigation.id},
-            )
+def create_investigation(
+    session: Session, data: schemas.InvestigationCreate, max_active: int
+) -> Investigation:
+    """Queue an investigation, unless `max_active` are already queued or running.
+
+    Counting and adding happen inside one exclusive transaction. Otherwise
+    requests arriving together would all count before any of them had added
+    its row, and all of them would find a free slot.
+    """
+    with exclusive(session, START_LOCK_ID):
+        if count_active(session) >= max_active:
+            raise LimitReachedError
+        if data.incident_id is not None and session.get(Incident, data.incident_id) is None:
+            raise NotFoundError(f"Incident {data.incident_id} not found.")
+        investigation = Investigation(
+            incident_id=data.incident_id,
+            mode=data.mode,
+            status="queued",
+            request=data.request.strip(),
+            target_ip=str(data.target_ip) if data.target_ip is not None else None,
+            target_user=data.target_user,
+            open_case=data.open_case,
+            planner=(data.planner or "heuristic") if data.mode == "agent" else None,
         )
-    session.commit()
+        session.add(investigation)
+        if data.incident_id is not None:
+            session.flush()  # assigns investigation.id
+            session.add(
+                IncidentNote(
+                    incident_id=data.incident_id,
+                    kind="investigation",
+                    message=f"Investigation {investigation.id} started ({data.mode} mode).",
+                    data={"investigation_id": investigation.id},
+                )
+            )
+        session.commit()
     return investigation
 
 
@@ -654,11 +688,17 @@ async def execute_investigation(
             raw_report = await runners[spec.mode](spec, recorder)
             report = schemas.InvestigationReport.model_validate(raw_report).model_dump()
             recorder.status("Investigation finished.")
-        except Exception as exc:  # record any failure instead of losing it in a log
-            error = f"{type(exc).__name__}: {exc}"
-            recorder.error(f"Investigation failed: {error}")
+        except Exception as exc:  # record any failure so the investigation never looks stuck
+            # Viewers get a plain message and a reference. The reference finds the
+            # full error, with its traceback, in the server log.
+            reference = secrets.token_hex(4)
+            logger.error("Investigation %s failed (reference %s)", spec.id, reference, exc_info=exc)
+            reason = str(exc) if isinstance(exc, InvestigationError) else INTERNAL_ERROR
+            error = f"{reason} Reference: {reference}"
+            recorder.error(error)
             span.record_exception(exc)
-            telemetry.mark_error(span, error)
+            span.set_attribute("sentinelx.error.reference", reference)
+            telemetry.mark_error(span, f"{type(exc).__name__}: {exc}")
         outcome = "failed" if error else "completed"
         span.set_attribute("sentinelx.investigation.status", outcome)
         if report is not None:
@@ -769,7 +809,9 @@ __all__ = [
     "related_knowledge",
     "run_engine",
     "seeds_for",
+    "InvestigationError",
     "InvestigationSpec",
+    "LimitReachedError",
     "Runner",
     "count_active",
     "create_investigation",

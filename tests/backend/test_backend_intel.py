@@ -17,7 +17,7 @@ def make_client(database_url, gateway):
         type(settings)(database_url=database_url, siem_dir=settings.siem_dir, cors_origins=()),
         gateway=gateway,
     )
-    return TestClient(app)
+    return TestClient(app, base_url="http://localhost")
 
 
 @pytest.fixture

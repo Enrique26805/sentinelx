@@ -149,6 +149,14 @@ def require(role: str, identify: Callable[..., Principal] = get_principal):
     return check
 
 
+def still_valid(session: Session, principal: Principal) -> bool:
+    """Whether the caller's key still works, for connections that stay open."""
+    if principal.key_id is None:
+        return True  # no key was needed
+    row = session.get(ApiKey, principal.key_id)
+    return row is not None and row.revoked_at is None
+
+
 Viewer = Annotated[Principal, Depends(require("viewer"))]
 Analyst = Annotated[Principal, Depends(require("analyst"))]
 Admin = Annotated[Principal, Depends(require("admin"))]

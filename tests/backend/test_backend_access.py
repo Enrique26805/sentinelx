@@ -29,7 +29,7 @@ def make_client(database_url, **overrides):
             database_url=database_url, siem_dir=settings.siem_dir, cors_origins=(), **overrides
         )
     )
-    return TestClient(app)
+    return TestClient(app, base_url="http://localhost")
 
 
 def new_key(client, name, role):

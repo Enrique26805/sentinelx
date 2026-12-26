@@ -85,8 +85,9 @@ password: least privilege for processes.
 If one tool fails, the investigation still completes: the failure is a step
 with `success: false` and a line in the report's `limitations`. If the runner
 itself fails (for example Ollama is not running), the investigation is marked
-`failed` with the error saved, instead of vanishing into a log. If the API
-stops mid-run, the next start marks the stuck investigation as failed.
+`failed` with a plain message and a reference. The full error, which may name
+files or library internals, goes to the server log under the same reference. If
+the API stops mid-run, the next start marks the stuck investigation as failed.
 
 ### Testing without subprocesses
 Runners receive a `toolbox_factory`, so tests can swap the real MCP

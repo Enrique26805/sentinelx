@@ -40,6 +40,6 @@ def client(database_url: str):
             cors_origins=("http://localhost:3000",),
         )
     )
-    with TestClient(app) as test_client:
+    with TestClient(app, base_url="http://localhost") as test_client:
         yield test_client
     app.state.engine.dispose()

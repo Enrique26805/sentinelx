@@ -595,7 +595,10 @@ export interface components {
         };
         /** AlertCreate */
         AlertCreate: {
-            /** Details */
+            /**
+             * Details
+             * @description Free-form data, at most 64 KB as JSON.
+             */
             details?: {
                 [key: string]: unknown;
             };
@@ -628,7 +631,7 @@ export interface components {
             /** Summary */
             summary: string;
             /** Techniques */
-            techniques?: components["schemas"]["Technique"][];
+            techniques?: components["schemas"]["TechniqueInput"][];
             /** Users */
             users?: string[];
         };
@@ -1658,6 +1661,19 @@ export interface components {
              */
             name: string;
         };
+        /** TechniqueInput */
+        TechniqueInput: {
+            /**
+             * Id
+             * @example T1110.001
+             */
+            id: string;
+            /**
+             * Name
+             * @example Brute Force: Password Guessing
+             */
+            name: string;
+        };
         /** TechniqueMapping */
         TechniqueMapping: {
             /** Evidence Ids */
@@ -2604,7 +2620,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description A Server-Sent Events stream. Event types: `step` (StepRead), `evidence` (EvidenceRead), `status` ({status}) and finally `end` (InvestigationSummary). Lines starting with ':' are keep-alives. Browsers' EventSource cannot send headers, so this endpoint also accepts the API key as an `api_key` query parameter. */
+            /** @description A Server-Sent Events stream. Event types: `step` (StepRead), `evidence` (EvidenceRead), `status` ({status}) and finally `end` (InvestigationSummary). Lines starting with ':' are keep-alives. Browsers' EventSource cannot send headers, so this endpoint also accepts the API key as an `api_key` query parameter. The stream closes without an `end` event if that key is revoked. */
             200: {
                 headers: {
                     [name: string]: unknown;
