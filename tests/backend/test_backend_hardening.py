@@ -392,7 +392,7 @@ def test_stream_closes_soon_after_its_key_is_revoked(database_url):
                 return session.scalar(select(ApiKey.last_used_at)) is not None
 
         wait_for(key_was_used)
-        time.sleep(1)  # longer than one poll: the stream stays open for a valid key
+        time.sleep(1.25)  # between two polls, so the revocation does not land on one
         assert reader.is_alive()
 
         with factory() as session:

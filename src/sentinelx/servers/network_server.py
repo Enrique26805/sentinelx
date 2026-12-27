@@ -14,6 +14,7 @@ from pathlib import Path
 from mcp.server import MCPServer
 
 from sentinelx.config import data_path
+from sentinelx.log_records import usable_flow
 from sentinelx.servers.common import (
     check_ipv4,
     check_limit,
@@ -21,6 +22,7 @@ from sentinelx.servers.common import (
     load_jsonl,
     page,
     parse_time,
+    skipped_note,
 )
 from sentinelx.synthetic.company import EXPECTED_PORTS, SERVER_IPS, WORKSTATION_IPS
 
@@ -35,7 +37,7 @@ def flow_file() -> Path:
 
 
 def load_flows() -> list[dict]:
-    return load_jsonl(flow_file())
+    return load_jsonl(flow_file(), usable_flow)
 
 
 def _name(ip: str) -> str | None:
@@ -224,12 +226,16 @@ def detect_beaconing(min_connections: int = 10, max_jitter_seconds: float = 5.0)
                     "last_seen": times[-1].strftime("%Y-%m-%dT%H:%M:%SZ"),
                 }
             )
-    return {"count": len(findings), "findings": findings}
+    return {"count": len(findings), "findings": findings, **skipped_note(flow_file())}
 
 
 @mcp.tool()
 def detect_port_scan(min_targets: int = 20, window_seconds: int = 300) -> dict:
-    """Find sources that touch many (host, port) pairs within a short window."""
+    """Find sources that touch many (host, port) pairs within a short window.
+
+    Scans by the same source that are further apart than the window are listed
+    separately, so an approved scan cannot stand in for a later, unapproved one.
+    """
     if min_targets < 2 or window_seconds < 1:
         raise ValueError("min_targets must be >= 2 and window_seconds >= 1.")
     window = timedelta(seconds=window_seconds)
@@ -239,7 +245,7 @@ def detect_port_scan(min_targets: int = 20, window_seconds: int = 300) -> dict:
     findings = []
     for src, flows in by_src.items():
         left = 0
-        best = (0, None, None)
+        bursts: list[tuple[int, int]] = []  # first and last flow of each scan
         for right in range(len(flows)):
             while (
                 parse_time(flows[right]["timestamp"]) - parse_time(flows[left]["timestamp"])
@@ -247,16 +253,23 @@ def detect_port_scan(min_targets: int = 20, window_seconds: int = 300) -> dict:
             ):
                 left += 1
             targets = {(f["dst_ip"], f["dst_port"]) for f in flows[left : right + 1]}
-            if len(targets) > best[0]:
-                best = (len(targets), flows[left], flows[right])
-        if best[0] >= min_targets:
+            if len(targets) < min_targets:
+                continue
+            previous_end = parse_time(flows[bursts[-1][1]]["timestamp"]) if bursts else None
+            if previous_end and parse_time(flows[left]["timestamp"]) - previous_end <= window:
+                bursts[-1] = (bursts[-1][0], right)
+            else:
+                bursts.append((left, right))
+        for first, last in bursts:
             findings.append(
                 {
                     "src_ip": src,
                     "src_host": _name(src),
-                    "distinct_targets": best[0],
-                    "first_seen": best[1]["timestamp"],
-                    "last_seen": best[2]["timestamp"],
+                    "distinct_targets": len(
+                        {(f["dst_ip"], f["dst_port"]) for f in flows[first : last + 1]}
+                    ),
+                    "first_seen": flows[first]["timestamp"],
+                    "last_seen": flows[last]["timestamp"],
                 }
             )
     return {
@@ -264,6 +277,7 @@ def detect_port_scan(min_targets: int = 20, window_seconds: int = 300) -> dict:
         "window_seconds": window_seconds,
         "count": len(findings),
         "findings": findings,
+        **skipped_note(flow_file()),
     }
 
 

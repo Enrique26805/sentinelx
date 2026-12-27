@@ -10,20 +10,16 @@ from pathlib import Path
 
 from sentinelx.detections.rules import run_all_rules
 from sentinelx.detections.scoring import score_alerts
+from sentinelx.log_records import read_records, usable_login
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 SIEM_DIR = PROJECT_ROOT / "data" / "siem"
 ALERTS_FILE = PROJECT_ROOT / "data" / "detections" / "alerts.jsonl"
 
 
-def load_jsonl(path: Path) -> list[dict]:
-    with open(path) as f:
-        return [json.loads(line) for line in f if line.strip()]
-
-
 def run(siem_dir: Path = SIEM_DIR, alerts_file: Path = ALERTS_FILE) -> dict:
     """Detect, save the alerts as JSON Lines, and return the scored report."""
-    events = load_jsonl(siem_dir / "auth_events.jsonl")
+    events, skipped = read_records(siem_dir / "auth_events.jsonl", usable_login)
     alerts = run_all_rules(events)
 
     alerts_file.parent.mkdir(parents=True, exist_ok=True)
@@ -33,6 +29,7 @@ def run(siem_dir: Path = SIEM_DIR, alerts_file: Path = ALERTS_FILE) -> dict:
 
     report = {
         "events_scanned": len(events),
+        "damaged_records_skipped": skipped,
         "alerts": [
             {
                 "rule": a.rule,

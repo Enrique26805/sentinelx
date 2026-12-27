@@ -4,7 +4,7 @@ The API routers only translate HTTP into calls to these functions and back.
 """
 
 import hashlib
-import json
+import logging
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -14,6 +14,8 @@ from sqlalchemy.orm import Session
 
 from sentinelx.backend import schemas
 from sentinelx.backend.models import Alert, Incident, IncidentNote, Investigation, severity_rank
+
+logger = logging.getLogger(__name__)
 
 
 class NotFoundError(LookupError):
@@ -68,10 +70,12 @@ def create_alert(session: Session, data: schemas.AlertCreate) -> Alert:
 def import_detection_alerts(session: Session, siem_dir: Path) -> schemas.AlertImportResult:
     """Run SentinelX's detection rules over the synthetic logs and store new alerts."""
     from sentinelx.detections.rules import run_all_rules
+    from sentinelx.log_records import read_records, usable_login
 
     events_file = siem_dir / "auth_events.jsonl"
-    with events_file.open(encoding="utf-8") as handle:
-        events = [json.loads(line) for line in handle if line.strip()]
+    events, damaged = read_records(events_file, usable_login)
+    if damaged:
+        logger.warning("Alert import skipped %d damaged record(s) in %s", damaged, events_file.name)
 
     created: list[Alert] = []
     skipped = 0

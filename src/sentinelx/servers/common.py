@@ -5,11 +5,12 @@ only when the file changes, so a tool call stays fast even as the lab grows.
 """
 
 import ipaddress
-import json
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
 from sentinelx.config import GENERATE_HINT
+from sentinelx.log_records import read_records
 
 _cache: dict[Path, tuple[float, list[dict]]] = {}
 _skipped: dict[Path, int] = {}
@@ -17,8 +18,11 @@ _skipped: dict[Path, int] = {}
 MAX_LIMIT = 500  # never return more rows than this from one tool call
 
 
-def load_jsonl(path: Path) -> list[dict]:
-    """Read a JSON Lines file, reusing the parsed rows until the file changes."""
+def load_jsonl(path: Path, usable: Callable[[dict], bool]) -> list[dict]:
+    """Read a log file, reusing the parsed rows until the file changes.
+
+    Records that are not `usable` are skipped; see `skipped_note`.
+    """
     if not path.exists():
         raise FileNotFoundError(
             f"{path} does not exist. Generate the synthetic lab first: {GENERATE_HINT}"
@@ -27,20 +31,7 @@ def load_jsonl(path: Path) -> list[dict]:
     cached = _cache.get(path)
     if cached and cached[0] == mtime:
         return cached[1]
-    rows, skipped = [], 0
-    with open(path, encoding="utf-8", errors="replace") as f:
-        for line in f:
-            if not line.strip():
-                continue
-            try:
-                row = json.loads(line)
-            except json.JSONDecodeError:
-                skipped += 1  # a truncated or corrupted line must not take the server down
-                continue
-            if isinstance(row, dict):
-                rows.append(row)
-            else:
-                skipped += 1
+    rows, skipped = read_records(path, usable)
     _cache[path] = (mtime, rows)
     _skipped[path] = skipped
     return rows
@@ -49,6 +40,12 @@ def load_jsonl(path: Path) -> list[dict]:
 def skipped_lines(path: Path) -> int:
     """How many unreadable lines the last load of `path` skipped."""
     return _skipped.get(path, 0)
+
+
+def skipped_note(path: Path) -> dict[str, int]:
+    """Extra result field that tells the caller records were skipped; empty if none were."""
+    skipped = skipped_lines(path)
+    return {"skipped_malformed_lines": skipped} if skipped else {}
 
 
 def parse_time(value: str) -> datetime:

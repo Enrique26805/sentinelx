@@ -70,10 +70,11 @@ Every finding carries points and the report lists them. That is the
 | Account added to a privileged group | +30 | observed |
 | Privileged change soon after an unusual login | +20 | hypothesis |
 | Prompt-injection text in log data | +15 | observed |
-| Covered by an approved change | -60 | observed |
+| Port scan covered by an approved change | -20 (cancels that scan only) | observed |
 
-Score 80+ is critical, 40+ high, 20+ medium. A verdict of *benign* needs either
-a low score or an approved change with no hard evidence against it.
+Score 80+ is critical, 40+ high, 20+ medium. A verdict of *benign* needs a
+low score and working detectors. An approved change cancels the points of the
+scan it describes, and nothing else that computer did.
 
 ## Why correlation beats single alerts
 

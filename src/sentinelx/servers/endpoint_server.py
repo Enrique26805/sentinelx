@@ -14,7 +14,8 @@ from pathlib import Path
 from mcp.server import MCPServer
 
 from sentinelx.config import data_path
-from sentinelx.servers.common import check_limit, in_range, load_jsonl, page
+from sentinelx.log_records import usable_endpoint_event
+from sentinelx.servers.common import check_limit, in_range, load_jsonl, page, skipped_note
 from sentinelx.synthetic.company import EMPLOYEES, SERVER_IPS, WORKSTATION_IPS
 
 mcp = MCPServer("sentinelx-endpoint")
@@ -28,7 +29,7 @@ def event_file() -> Path:
 
 
 def load_endpoint_events() -> list[dict]:
-    return load_jsonl(event_file())
+    return load_jsonl(event_file(), usable_endpoint_event)
 
 
 def _check_host(hostname: str) -> str:
@@ -91,6 +92,7 @@ def get_endpoint_alerts(hostname: str | None = None, min_severity: str = "low") 
         "min_severity": min_severity,
         "count": len(alerts),
         "alerts": alerts,
+        **skipped_note(event_file()),
     }
 
 

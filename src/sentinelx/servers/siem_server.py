@@ -15,13 +15,14 @@ from pathlib import Path
 from mcp.server import MCPServer
 
 from sentinelx.config import data_path
+from sentinelx.log_records import usable_login
 from sentinelx.servers.common import (
     check_ipv4,
     check_limit,
     in_range,
     load_jsonl,
     page,
-    skipped_lines,
+    skipped_note,
 )
 
 mcp = MCPServer("sentinelx-siem")
@@ -46,7 +47,7 @@ def log_file() -> Path:
 
 def load_events() -> list[dict]:
     """Read every login event from the SIEM's log file."""
-    return load_jsonl(log_file())
+    return load_jsonl(log_file(), usable_login)
 
 
 def _result(rows: list[dict], limit: int, **query) -> dict:
@@ -58,11 +59,12 @@ def count_events() -> dict:
     """Count all login events in the SIEM, split by outcome (success/failure)."""
     events = load_events()
     failures = sum(1 for e in events if e["outcome"] == "failure")
-    result = {"total": len(events), "success": len(events) - failures, "failure": failures}
-    skipped = skipped_lines(log_file())
-    if skipped:
-        result["skipped_malformed_lines"] = skipped
-    return result
+    return {
+        "total": len(events),
+        "success": len(events) - failures,
+        "failure": failures,
+        **skipped_note(log_file()),
+    }
 
 
 @mcp.tool()
@@ -189,7 +191,11 @@ def get_detection_alerts() -> dict:
     from sentinelx.detections import run_all_rules
 
     alerts = run_all_rules(load_events())
-    return {"count": len(alerts), "alerts": [alert.to_dict() for alert in alerts]}
+    return {
+        "count": len(alerts),
+        "alerts": [alert.to_dict() for alert in alerts],
+        **skipped_note(log_file()),
+    }
 
 
 @mcp.resource(
