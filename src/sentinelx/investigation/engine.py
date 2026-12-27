@@ -59,6 +59,13 @@ EDR_POINTS = {"critical": 35, "high": 20, "medium": 10, "low": 3}
 EDR_POINTS_CAP = 60
 ANOMALY_POINTS_CAP = 10
 MAX_REFERENCES = 6
+# Checks that look for attacks in all the data. If one of them did not run, "no
+# findings" means "not checked", so the verdict must not be benign.
+DETECTORS = {
+    "get_detection_alerts": "login rules",
+    "detect_beaconing": "beaconing",
+    "detect_port_scan": "port scans",
+}
 # Which tool argument names hold which kind of indicator.
 ARGUMENT_ENTITIES = {
     "ip": "ip",
@@ -589,10 +596,28 @@ class Investigator:
         changes = [
             c for ev in by_tool.get("list_approved_changes", []) for c in ev.data.get("changes", [])
         ]
+        unapproved_scanners: set[str] = set()
         for ev in by_tool.get("detect_port_scan", []):
             for f in ev.data.get("findings", []):
                 if not self._in_scope(f["src_ip"], f.get("src_host") or ""):
                     continue
+                # A change approves one activity in one period. The scan must
+                # start and end inside it, and only the scan is excused:
+                # whatever else this computer did keeps its points.
+                change = next(
+                    (
+                        c
+                        for c in changes
+                        if c["source_ip"] == f["src_ip"]
+                        and _parse(c["window_start"]) <= _parse(f["first_seen"])
+                        and _parse(f["last_seen"]) <= _parse(c["window_end"])
+                    ),
+                    None,
+                )
+                # Several unapproved scans by one source count once.
+                points = 0 if change is None and f["src_ip"] in unapproved_scanners else 20
+                if change is None:
+                    unapproved_scanners.add(f["src_ip"])
                 self._finding(
                     title="Port scan",
                     detail=(
@@ -600,28 +625,26 @@ class Investigator:
                         f"{f['distinct_targets']} host/port pairs within minutes."
                     ),
                     confidence="derived",
-                    points=20,
+                    points=points,
                     techniques=["T1046"],
                     evidence_ids=[ev.id],
                     first_seen=f["first_seen"],
                     last_seen=f["last_seen"],
                 )
-                for change in changes:
-                    if change["source_ip"] == f["src_ip"] and (
-                        change["window_start"] <= f["first_seen"] <= change["window_end"]
-                    ):
-                        self._finding(
-                            title=f"Covered by approved change {change['change_id']}",
-                            detail=(
-                                f"{change['title']} from {change['source_ip']} was approved for "
-                                f"{change['window_start']} to "
-                                f"{change['window_end']} (owner {change['owner']})."
-                            ),
-                            confidence="observed",
-                            points=-60,
-                            evidence_ids=[e.id for e in by_tool.get("list_approved_changes", [])],
-                            benign_context=True,
-                        )
+                if change is not None:
+                    self._finding(
+                        title=f"Covered by approved change {change['change_id']}",
+                        detail=(
+                            f"{change['title']} from {change['source_ip']} was approved for "
+                            f"{change['window_start']} to "
+                            f"{change['window_end']} (owner {change['owner']}). "
+                            "This excuses the port scan only."
+                        ),
+                        confidence="observed",
+                        points=-points,
+                        evidence_ids=[e.id for e in by_tool.get("list_approved_changes", [])],
+                        benign_context=True,
+                    )
 
         # 6. Large uploads from inside computers to outside addresses.
         for ev in by_tool.get("get_network_activity_by_ip", []):
@@ -788,20 +811,16 @@ class Investigator:
     # ----- conclusion -------------------------------------------------------
     def conclude(self, seeds: list[Entity], started: str) -> InvestigationResult:
         score = max(0, sum(f.points for f in self.findings))
-        benign_context = any(f.benign_context for f in self.findings)
-        hard_evidence = any(
-            f.confidence in ("observed", "external") and f.points >= 20 and not f.benign_context
-            for f in self.findings
-        )
+        failed_checks = self._failed_checks()
         successful = [e for e in self.evidence if e.success]
         if not successful:
             verdict = "inconclusive"
-        elif benign_context and not hard_evidence:
-            verdict = "benign"
         elif score >= 40:
             verdict = "malicious"
         elif score >= 15:
             verdict = "suspicious"
+        elif failed_checks:
+            verdict = "inconclusive"  # nothing found, but not everything was checked
         else:
             verdict = "benign"
         severity = (
@@ -822,11 +841,16 @@ class Investigator:
         techniques = self._techniques()
         timeline = self._timeline()
         actions = [] if verdict == "benign" else self._actions()
-        limitations = list(dict.fromkeys(self.limitations)) + [
-            "All data comes from SentinelX's synthetic lab; threat intelligence is mock data.",
-            "An 'unknown' reputation does not mean an indicator is safe.",
-            "Hypotheses and recommended actions need confirmation by a person.",
-        ]
+        gaps = self._gaps(failed_checks)
+        limitations = (
+            gaps
+            + list(dict.fromkeys(self.limitations))
+            + [
+                "All data comes from SentinelX's synthetic lab; threat intelligence is mock data.",
+                "An 'unknown' reputation does not mean an indicator is safe.",
+                "Hypotheses and recommended actions need confirmation by a person.",
+            ]
+        )
         if self.unavailable:
             limitations.insert(
                 0,
@@ -841,7 +865,7 @@ class Investigator:
             severity=severity,
             score=score,
             severity_rationale=rationale,
-            summary=self._summary(verdict, severity, seeds, techniques),
+            summary=self._summary(verdict, severity, seeds, techniques, gaps),
             entities=list(self.entities.values()),
             evidence=self.evidence,
             findings=self.findings,
@@ -852,6 +876,31 @@ class Investigator:
             tool_calls=self.tool_calls,
             unavailable_servers=sorted(self.unavailable),
         )
+
+    def _failed_checks(self) -> list[str]:
+        """Detectors that were tried and never gave an answer."""
+        worked = {e.tool for e in self.evidence if e.success}
+        tried = {e.tool for e in self.evidence}
+        return [name for tool, name in DETECTORS.items() if tool in tried - worked]
+
+    def _gaps(self, failed_checks: list[str]) -> list[str]:
+        """Sentences about what this investigation could not see."""
+        gaps = []
+        if failed_checks:
+            gaps.append(
+                f"These checks failed, so attacks may be missed: {', '.join(failed_checks)}."
+            )
+        skipped: dict[str, int] = {}
+        for ev in self.evidence:
+            if ev.success and isinstance(ev.data, dict):
+                count = ev.data.get("skipped_malformed_lines", 0)
+                skipped[ev.source_server] = max(count, skipped.get(ev.source_server, 0))
+        gaps += [
+            f"{count} damaged log record(s) from {server} were skipped and not checked."
+            for server, count in sorted(skipped.items())
+            if count
+        ]
+        return gaps
 
     def _techniques(self) -> list[TechniqueMapping]:
         mapped: dict[str, list[str]] = {}
@@ -977,10 +1026,18 @@ class Investigator:
                         add("reset_password", value, "Possible misuse of valid credentials.")
         return list(actions.values())
 
-    def _summary(self, verdict: str, severity: str, seeds: list[Entity], techniques) -> str:
+    def _summary(
+        self,
+        verdict: str,
+        severity: str,
+        seeds: list[Entity],
+        techniques: list[TechniqueMapping],
+        gaps: list[str],
+    ) -> str:
         seed_text = ", ".join(f"{s.type} {s.value}" for s in seeds)
         top = [f.title for f in sorted(self.findings, key=lambda f: -f.points) if f.points > 0][:3]
         parts = [f"Investigation of {seed_text}: verdict {verdict}, severity {severity}."]
+        parts += gaps
         if top:
             parts.append("Main findings: " + "; ".join(top) + ".")
         benign = [f.title for f in self.findings if f.benign_context]

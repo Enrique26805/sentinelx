@@ -136,3 +136,17 @@ def test_cors_allows_dashboard_origin(client):
         headers={"Origin": "http://localhost:3000", "Access-Control-Request-Method": "GET"},
     )
     assert response.headers.get("access-control-allow-origin") == "http://localhost:3000"
+
+
+def test_import_survives_a_damaged_log_record(client, tmp_path, caplog):
+    from sentinelx.backend import services
+    from sentinelx.synthetic.generate import write_lab
+
+    write_lab(tmp_path)
+    log = tmp_path / "siem" / "auth_events.jsonl"
+    log.write_text('{"outcome": "failure"}\n' + log.read_text(encoding="utf-8"), encoding="utf-8")
+    with client.app.state.session_factory() as session:
+        result = services.import_detection_alerts(session, tmp_path / "siem")
+    assert result.events_scanned == 92
+    assert result.created + result.skipped_duplicates == 2
+    assert "skipped 1 damaged record" in caplog.text

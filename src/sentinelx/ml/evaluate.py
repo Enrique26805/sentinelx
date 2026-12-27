@@ -19,6 +19,7 @@ complexity if it beats something simpler:
 """
 
 import json
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -28,17 +29,22 @@ from sklearn.metrics import average_precision_score, roc_auc_score
 
 from sentinelx.config import GENERATE_HINT, data_path
 from sentinelx.detections.rules import run_all_rules
+from sentinelx.log_records import (
+    read_records,
+    usable_endpoint_event,
+    usable_flow,
+    usable_login,
+)
 from sentinelx.ml.features import Window, group_windows, parse_time
 from sentinelx.ml.model import AnomalyModel
 
 POSITIVE_LABELS = frozenset({"malicious", "suspicious"})
 
 
-def load_jsonl(path: Path) -> list[dict]:
+def _load(path: Path, usable: Callable[[dict], bool]) -> list[dict]:
     if not path.exists():
         raise FileNotFoundError(f"{path} is missing. Generate the lab first: {GENERATE_HINT}")
-    with path.open(encoding="utf-8") as f:
-        return [json.loads(line) for line in f if line.strip()]
+    return read_records(path, usable)[0]
 
 
 def load_lab(root: Path | None = None) -> dict[str, Any]:
@@ -51,9 +57,9 @@ def load_lab(root: Path | None = None) -> dict[str, Any]:
     if not truth_path.exists():
         raise FileNotFoundError(f"{truth_path} is missing. Generate the lab first: {GENERATE_HINT}")
     return {
-        "auth": load_jsonl(path("siem", "auth_events.jsonl")),
-        "endpoint": load_jsonl(path("endpoint", "endpoint_events.jsonl")),
-        "flows": load_jsonl(path("network", "flows.jsonl")),
+        "auth": _load(path("siem", "auth_events.jsonl"), usable_login),
+        "endpoint": _load(path("endpoint", "endpoint_events.jsonl"), usable_endpoint_event),
+        "flows": _load(path("network", "flows.jsonl"), usable_flow),
         "truth": json.loads(truth_path.read_text(encoding="utf-8")),
     }
 
