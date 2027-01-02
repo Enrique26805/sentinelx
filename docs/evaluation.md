@@ -77,7 +77,7 @@ counted that uncited sentence as a claim. The scorer no longer does (see
 ## The local model, honestly
 
 A 3-billion-parameter model running on a laptop is the smallest model worth
-trying. These results are its first real run; before them the LLM planner had
+trying. The results above and the points below are from its first real run; before them the LLM planner had
 only been tested with scripted fake models.
 
 - **It stops too early.** It made 72 tool calls in total against the playbook's
@@ -108,11 +108,20 @@ only been tested with scripted fake models.
   (`test_no_findings_is_not_an_unsupported_claim`). No sentence written by the
   model was accepted without passing the grounding check.
 
-**What would improve it** (not done yet): refuse `finish_investigation` while
-the playbook still has open leads and budget left, so the model can reorder
-the investigation but not cut it short; try `qwen2.5:7b` or another larger
-model with better tool calling; and add the LLM row to the variant-lab test.
-Whichever is tried, re-run this scorecard and compare.
+**What was changed** (31 December 2026): when the model stops while the playbook
+still has checks to do, the playbook does them. The model can choose the order,
+but it can no longer cut the investigation short. The same scorecard now gives:
+
+| Investigator | Verdict accuracy | Technique recall | Evidence completeness | Tool precision | Unsupported claims | Tool calls | Mean seconds |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| agent (qwen2.5:3b) | 100% | 80% | 100% | 51% | 0 | 155 | 8.062 |
+
+The model itself did not get better: the playbook made 80 of those 155 calls.
+The scorecard shows this number, so a rescued model does not look like a good one.
+
+**What could still improve it:** try `qwen2.5:7b` or another larger model with
+better tool calling, and add the LLM row to the variant-lab test. Whichever is
+tried, re-run this scorecard and compare.
 
 ## What the numbers say, honestly
 

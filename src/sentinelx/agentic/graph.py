@@ -8,7 +8,9 @@ intake   pulls indicators out of the analyst's request (no indicators: stop).
 plan     asks the planner for one read-only tool call, then *validates* it:
          the tool must be on the agent's allowlist, the arguments must match
          its schema, and it must not repeat a successful call. Three invalid
-         proposals in a row end the loop.
+         proposals in a row end its turn. If the planner stops while the
+         deterministic playbook still has checks to do, the playbook does them:
+         text in a log may have talked the model into stopping.
 act      runs the call through the tool caller with the `agent` role, so even
          a bypassed check is refused by the MCP client's policy.
 assess   applies SentinelX's deterministic rules to the evidence the agent
@@ -20,7 +22,8 @@ approve  a human-in-the-loop checkpoint. With approval_mode="interrupt" the
          on each proposed action. With "defer" every action stays pending for
          the API's approval screen. Nothing is ever executed by the agent.
 report   writes the narrative (from the LLM if it passes the grounding check,
-         otherwise the deterministic one) and the replay trace.
+         otherwise the deterministic one) and the replay trace. A model's
+         summary always follows SentinelX's own verdict.
 
 The loop is bounded by max_tool_calls, so the agent always terminates.
 """
@@ -38,7 +41,7 @@ from langgraph.types import Command, interrupt
 from opentelemetry.trace import get_current_span
 
 from sentinelx import telemetry
-from sentinelx.agentic.grounding import check, deterministic_narrative
+from sentinelx.agentic.grounding import check, deterministic_narrative, verdict_line
 from sentinelx.agentic.planners import HeuristicPlanner, PlanningContext, call_key
 from sentinelx.investigation.engine import (
     ARGUMENT_ENTITIES,
@@ -65,6 +68,7 @@ class AgentState(TypedDict, total=False):
     next_call: dict[str, Any] | None
     invalid_in_a_row: int
     finish_reason: str | None
+    handed_over: str | None  # why the playbook took over from the planner
     assessment: dict[str, Any] | None
     decisions: dict[str, str]
     narrative: str
@@ -167,11 +171,33 @@ def build_agent_graph(
     if approval_mode not in ("defer", "interrupt"):
         raise ValueError("approval_mode must be 'defer' or 'interrupt'.")
     host_map = host_map or {}
+    playbook = HeuristicPlanner()
     tools = {t["name"]: t for t in catalog}
 
     async def emit(kind: str, payload: dict[str, Any]) -> None:
         if progress is not None:
             await progress(kind, payload)
+
+    def context_for(state: AgentState) -> PlanningContext:
+        evidence = state["evidence"]
+        return PlanningContext(
+            request=state["request"],
+            seeds=[Entity(**s) for s in state["seeds"]],
+            evidence=evidence,
+            raw_results=state["raw_results"],
+            catalog=catalog,
+            remaining_calls=max_tool_calls - len(evidence),
+            host_map=host_map,
+            leads=_leads(state["seeds"], evidence),
+        )
+
+    async def stop(state: AgentState, reason: str) -> dict[str, Any]:
+        """End the loop, unless the playbook still has checks and may take over."""
+        if state.get("handed_over") or isinstance(planner, HeuristicPlanner):
+            return {"finish_reason": state.get("handed_over") or reason}
+        if (await playbook.suggest(context_for(state))).tool is None:
+            return {"finish_reason": reason}
+        return {"finish_reason": None, "handed_over": reason, "invalid_in_a_row": 0}
 
     async def intake(state: AgentState) -> dict[str, Any]:
         seeds = [e.model_dump() for e in extract(state["request"])]
@@ -191,25 +217,15 @@ def build_agent_graph(
         return update
 
     async def plan(state: AgentState) -> dict[str, Any]:
-        evidence = state["evidence"]
-        remaining = max_tool_calls - len(evidence)
-        if remaining <= 0:
+        context = context_for(state)
+        if context.remaining_calls <= 0:
             return {"next_call": None, "finish_reason": "tool_budget_reached"}
-        context = PlanningContext(
-            request=state["request"],
-            seeds=[Entity(**s) for s in state["seeds"]],
-            evidence=evidence,
-            raw_results=state["raw_results"],
-            catalog=catalog,
-            remaining_calls=remaining,
-            host_map=host_map,
-            leads=_leads(state["seeds"], evidence),
-        )
+        active = playbook if state.get("handed_over") else planner
         started = time.perf_counter()
-        decision = await planner.decide(context)
+        decision = await active.decide(context)
         step = {
             "step": len(state["trace"]) + 1,
-            "planner": decision.planner or planner.name,
+            "planner": decision.planner or active.name,
             "tool": decision.tool,
             "arguments": decision.arguments,
             "rationale": decision.rationale,
@@ -229,7 +245,7 @@ def build_agent_graph(
             await emit("decision", step)
             return {
                 "next_call": None,
-                "finish_reason": "planner_finished",
+                **await stop(state, "planner_finished"),
                 "trace": [*state["trace"], step],
             }
         problem = None
@@ -251,10 +267,13 @@ def build_agent_graph(
             )
             invalid = state["invalid_in_a_row"] + 1
             await emit("decision", step)
+            ending = (
+                await stop(state, "too_many_invalid_proposals") if invalid >= MAX_INVALID else {}
+            )
             return {
                 "next_call": None,
                 "invalid_in_a_row": invalid,
-                "finish_reason": "too_many_invalid_proposals" if invalid >= MAX_INVALID else None,
+                **ending,
                 "trace": [*state["trace"], step],
             }
         step["outcome"] = "accepted"
@@ -316,11 +335,21 @@ def build_agent_graph(
             limitations.append(f"The agent stopped at its limit of {max_tool_calls} tool calls.")
         if state.get("finish_reason") == "too_many_invalid_proposals":
             limitations.append("The planner made repeated invalid proposals and was stopped.")
+        if state.get("handed_over"):
+            extra = sum(
+                1 for s in state["trace"] if s["planner"] == playbook.name and "evidence_id" in s
+            )
+            limitations.append(
+                "The AI planner stopped while playbook checks were left. "
+                f"SentinelX's playbook then made {extra} more tool call(s)."
+            )
+        left = await playbook.suggest(context_for(state))
         result = Investigator.assess(
             [Entity(**s) for s in state["seeds"]],
             [Evidence(**e) for e in state["evidence"]],
             host_map=host_map,
             limitations=limitations,
+            unfinished=left.tool is not None,
         )
         result.references = await retrieve_references(call, result)
         get_current_span().set_attributes(
@@ -361,9 +390,9 @@ def build_agent_graph(
         findings = assessment["findings"]
         techniques = [t["id"] for t in assessment["techniques"]]
         narrative, source, grounding = deterministic_narrative(findings), "deterministic", {}
-        llm_text = await planner.narrate(findings) if findings else None
+        llm_text = await planner.narrate(findings, state["evidence"]) if findings else None
         if llm_text:
-            result = check(llm_text, state["evidence"], techniques, findings)
+            result = check(llm_text, state["evidence"], techniques, findings, assessment["verdict"])
             grounding = {"llm": result.to_dict()}
             if result.ok:
                 narrative, source = llm_text, "llm"
@@ -372,6 +401,8 @@ def build_agent_graph(
         get_current_span().set_attributes(
             {"sentinelx.narrative.source": source, "sentinelx.narrative.grounded": final.ok}
         )
+        if source == "llm":
+            narrative = verdict_line(assessment["verdict"], assessment["severity"]) + narrative
         await emit("concluded", {"verdict": assessment["verdict"], "narrative_source": source})
         return {"narrative": narrative, "grounding": {**grounding, "source": source}}
 

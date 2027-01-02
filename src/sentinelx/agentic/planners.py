@@ -10,9 +10,9 @@ HeuristicPlanner
 
 LLMPlanner
     Asks a chat model (by default a local Ollama model) through tool calling.
-    It sees the read-only tool catalogue and a scrubbed view of the evidence
-    (see prompting.py). Its answer is only a proposal: graph.py validates it
-    before anything runs.
+    It sees the read-only tool catalogue and a scrubbed view of the evidence,
+    with labels in place of names from the logs (see prompting.py). Its answer is
+    only a proposal: graph.py validates it before anything runs.
 """
 
 from dataclasses import dataclass, field
@@ -21,11 +21,19 @@ from typing import Any, Protocol
 from opentelemetry.trace import SpanKind, get_current_span
 
 from sentinelx import telemetry
-from sentinelx.agentic.prompting import NARRATIVE_PROMPT, SYSTEM_PROMPT, render_state
+from sentinelx.agentic.prompting import (
+    NARRATIVE_PROMPT,
+    SYSTEM_PROMPT,
+    Labels,
+    render_state,
+    scrub,
+)
 from sentinelx.investigation.engine import Investigator
 from sentinelx.investigation.models import Entity
 
 FINISH = "finish_investigation"
+# Without a limit, a model stuck in a loop (or told to by a log) would never stop.
+MAX_ANSWER_TOKENS = 700
 
 
 @dataclass
@@ -53,7 +61,9 @@ class Planner(Protocol):
 
     async def decide(self, context: PlanningContext) -> Decision: ...
 
-    async def narrate(self, findings: list[dict[str, Any]]) -> str | None: ...
+    async def narrate(
+        self, findings: list[dict[str, Any]], evidence: list[dict[str, Any]]
+    ) -> str | None: ...
 
 
 def _record_usage(message: Any) -> None:
@@ -118,7 +128,9 @@ class HeuristicPlanner:
     async def decide(self, context: PlanningContext) -> Decision:
         return await self.suggest(context)
 
-    async def narrate(self, findings: list[dict[str, Any]]) -> str | None:
+    async def narrate(
+        self, findings: list[dict[str, Any]], evidence: list[dict[str, Any]]
+    ) -> str | None:
         return None  # the graph writes the deterministic narrative
 
 
@@ -139,7 +151,9 @@ class LLMPlanner:
         from langchain_ollama import ChatOllama
 
         return cls(
-            ChatOllama(model=model_name, temperature=0, num_ctx=8192),
+            ChatOllama(
+                model=model_name, temperature=0, num_ctx=8192, num_predict=MAX_ANSWER_TOKENS
+            ),
             guided=guided,
             model_name=model_name,
         )
@@ -196,29 +210,34 @@ class LLMPlanner:
             suggestion = await self._helper.suggest(context)
             if suggestion.tool:
                 hint = {"tool": suggestion.tool, "arguments": suggestion.arguments}
+        labels = Labels(context.evidence, context.request)
         prompt = render_state(
-            context.request, context.evidence, context.leads, context.remaining_calls, hint
+            context.request, context.evidence, context.leads, context.remaining_calls, hint, labels
         )
         with self._chat_span("plan"):
             message = await self._bound[key].ainvoke([("system", SYSTEM_PROMPT), ("human", prompt)])
             _record_usage(message)
         calls = getattr(message, "tool_calls", None) or []
         if not calls:
-            text = str(getattr(message, "content", ""))[:300]
+            text = labels.restore_text(str(getattr(message, "content", "")))[:300]
             return Decision(None, {}, text or "The model requested no tool.", self.name)
         chosen = calls[0]
         if chosen["name"] == FINISH:
-            return Decision(None, {}, str(chosen["args"].get("rationale", ""))[:300], self.name)
-        args = chosen.get("args") or {}
+            rationale = labels.restore_text(str(chosen["args"].get("rationale", "")))
+            return Decision(None, {}, rationale[:300], self.name)
+        args = labels.restore(chosen.get("args") or {})
         return Decision(chosen["name"], args, "Chosen by the language model.", self.name)
 
-    async def narrate(self, findings: list[dict[str, Any]]) -> str | None:
+    async def narrate(
+        self, findings: list[dict[str, Any]], evidence: list[dict[str, Any]]
+    ) -> str | None:
         import json
 
+        labels = Labels(evidence)
         safe = [
             {
-                "title": f["title"],
-                "detail": f["detail"][:300],
+                "title": scrub(f["title"]),
+                "detail": scrub(labels.hide(f["detail"])),
                 "evidence": f["evidence_ids"],
                 "confidence": f["confidence"],
             }
@@ -232,4 +251,6 @@ class LLMPlanner:
                 ]
             )
             _record_usage(message)
-        return str(getattr(message, "content", "")) or None
+        if (getattr(message, "response_metadata", None) or {}).get("done_reason") == "length":
+            return None  # cut off, so not a finished summary
+        return labels.restore_text(str(getattr(message, "content", ""))) or None

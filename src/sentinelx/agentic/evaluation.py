@@ -11,6 +11,7 @@ would plausibly have, run an investigator, and measure:
   tool_precision        share of tool calls that succeeded and returned something used
                         by a finding or a pivot (wasted or failed calls lower it)
   unsupported_claims    narrative sentences that failed the grounding check
+  playbook_calls        tool calls the playbook made after a model stopped too early
   tool_calls, seconds   cost and latency
 
 Investigators compared: the deterministic engine, the agent with the
@@ -23,7 +24,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from sentinelx.agentic.grounding import NO_FINDINGS, check, deterministic_narrative
+from sentinelx.agentic.grounding import NO_FINDINGS, check, deterministic_narrative, verdict_line
 from sentinelx.agentic.planners import HeuristicPlanner
 from sentinelx.agentic.runner import run_agent_local
 from sentinelx.config import data_path
@@ -78,6 +79,8 @@ def score(scenario: dict[str, Any], result: InvestigationResult, narrative: str)
     wanted = set(scenario["event_ids"]) | set(scenario["endpoint_event_ids"])
     seen = {r for e in result.evidence for r in e.record_ids}
     used = _used(result)
+    # SentinelX adds this line to a model's summary; it is not a claim to check.
+    narrative = narrative.removeprefix(verdict_line(result.verdict, result.severity))
     grounding = check(
         narrative,
         [e.model_dump() for e in result.evidence],
@@ -110,10 +113,15 @@ async def evaluate(investigator: str = "engine", planner=None) -> dict[str, Any]
         if investigator == "engine":
             result = await investigate_local([Entity(type=kind, value=value)])
             narrative = deterministic_narrative([f.model_dump() for f in result.findings])
+            by_playbook = 0
         else:
             run = await run_agent_local(request, planner=planner or HeuristicPlanner())
             result, narrative = run.assessment, run.narrative
+            by_playbook = sum(
+                1 for step in run.trace if "evidence_id" in step and step["planner"] != run.planner
+            )
         row = score(truth[name], result, narrative)
+        row["playbook_calls"] = by_playbook
         row["seconds"] = round(time.perf_counter() - started, 2)
         rows.append(row)
     return {"investigator": investigator, "scenarios": rows, "summary": summarise(rows)}
@@ -132,6 +140,7 @@ def summarise(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "mean_tool_precision": mean("tool_precision"),
         "unsupported_claims": sum(r["unsupported_claims"] for r in rows),
         "total_tool_calls": sum(r["tool_calls"] for r in rows),
+        "playbook_calls": sum(r["playbook_calls"] for r in rows),
         "mean_seconds": mean("seconds"),
     }
 
@@ -150,6 +159,14 @@ def to_markdown(reports: list[dict[str, Any]]) -> str:
             f"{s['mean_evidence_completeness']:.0%} | {s['mean_tool_precision']:.0%} | "
             f"{s['unsupported_claims']} | {s['total_tool_calls']} | {s['mean_seconds']} |"
         )
+    for rep in reports:
+        if rep["summary"]["playbook_calls"]:
+            lines += [
+                "",
+                f"In {rep['investigator']}, the playbook made "
+                f"{rep['summary']['playbook_calls']} of the tool calls, because the model "
+                "stopped too early.",
+            ]
     for rep in reports:
         lines += [
             "",

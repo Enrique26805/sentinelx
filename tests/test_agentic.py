@@ -6,11 +6,19 @@ import unittest
 from langchain_core.messages import AIMessage
 
 from sentinelx.agentic import LLMPlanner
-from sentinelx.agentic.evaluation import SCENARIO_SEEDS, evaluate, technique_recall, verdict_ok
-from sentinelx.agentic.grounding import check, deterministic_narrative
+from sentinelx.agentic.evaluation import (
+    SCENARIO_SEEDS,
+    evaluate,
+    load_ground_truth,
+    score,
+    technique_recall,
+    verdict_ok,
+)
+from sentinelx.agentic.grounding import NO_FINDINGS, check, deterministic_narrative
 from sentinelx.agentic.prompting import render_state
 from sentinelx.agentic.runner import local_catalog, run_agent_local
 from sentinelx.investigation import Entity, investigate_local
+from sentinelx.investigation.engine import Investigator
 
 
 class FakeModel:
@@ -61,12 +69,19 @@ class HeuristicAgentTests(unittest.TestCase):
         self.assertEqual(report["summary"]["mean_evidence_completeness"], 1.0)
 
     def test_no_findings_is_not_an_unsupported_claim(self) -> None:
-        # A planner that stops at once finds nothing; the report then says
-        # "No findings were made." without a citation, which is not a claim.
-        planner = LLMPlanner(FakeModel([]), guided=False)
-        report = asyncio.run(evaluate("agent", planner))
-        self.assertEqual(report["summary"]["unsupported_claims"], 0)
-        self.assertEqual(report["summary"]["total_tool_calls"], 0)
+        # With nothing found, the report says "No findings were made." without a
+        # citation, which is not a claim.
+        nothing = Investigator.assess([Entity(type="ip", value="203.0.113.45")], [])
+        row = score(load_ground_truth()["scenarios"][0], nothing, NO_FINDINGS)
+        self.assertEqual(row["unsupported_claims"], 0)
+        self.assertEqual(row["tool_calls"], 0)
+
+    def test_scorecard_shows_what_the_playbook_did_for_a_model(self) -> None:
+        planner = LLMPlanner(FakeModel([]), guided=False)  # stops at once
+        summary = asyncio.run(evaluate("agent", planner))["summary"]
+        self.assertEqual(summary["verdict_accuracy"], 1.0)
+        self.assertEqual(summary["unsupported_claims"], 0)
+        self.assertEqual(summary["playbook_calls"], summary["total_tool_calls"])
 
     def test_budget_stops_the_loop(self) -> None:
         run = agent("Investigate 203.0.113.45", max_tool_calls=5)
@@ -92,11 +107,12 @@ class LLMPlannerSafetyTests(unittest.TestCase):
             ]
         )
         run = agent("Investigate 203.0.113.99", planner=LLMPlanner(model, guided=False))
-        outcomes = [step["outcome"].split(":")[0] for step in run.trace]
+        by_model = [step for step in run.trace if step["planner"] == "llm"]
+        outcomes = [step["outcome"].split(":")[0] for step in by_model]
         self.assertEqual(
             outcomes, ["accepted", "rejected", "rejected", "accepted", "rejected", "finish"]
         )
-        self.assertEqual(len(run.assessment.evidence), 2)
+        self.assertEqual(sum("evidence_id" in step for step in by_model), 2)
         offered = {t["function"]["name"] for t in model.tools}
         self.assertNotIn("create_incident", offered)
         self.assertNotIn("request_response_approval", offered)
@@ -108,8 +124,9 @@ class LLMPlannerSafetyTests(unittest.TestCase):
         )
         run = agent("Investigate 203.0.113.99", planner=LLMPlanner(model, guided=False))
         self.assertEqual(run.finish_reason, "too_many_invalid_proposals")
-        self.assertEqual(run.assessment.evidence, [])
-        self.assertNotEqual(run.assessment.verdict, "benign")
+        self.assertFalse(any("evidence_id" in s for s in run.trace if s["planner"] == "llm"))
+        # The playbook then does the work, so the attacker gains nothing.
+        self.assertEqual(run.assessment.verdict, "suspicious")
 
     def test_injection_text_never_reaches_the_prompt(self) -> None:
         model = FakeModel([("get_events_by_ip", {"ip": "203.0.113.99"})])

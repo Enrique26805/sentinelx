@@ -6,7 +6,10 @@ A language model can write a fluent sentence that no evidence supports (a
   1. it must cite at least one evidence ID such as [E004] that really exists;
   2. every concrete value it mentions (IP address, domain, file hash, host,
      ATT&CK technique ID, large number) must appear in the evidence it cites,
-     or, for a technique ID, in the assessment's technique map.
+     or, for a technique ID, in the assessment's technique map;
+  3. it may not reassure the reader ("harmless", "an approved test") unless
+     SentinelX's own rules reached that conclusion. A citation only shows that
+     evidence exists, not that it says so, and an attacker can plant the claim.
 
 Sentences that fail are returned as unsupported claims. SentinelX then falls
 back to its deterministic narrative and reports how many claims it rejected.
@@ -23,6 +26,15 @@ CITATION = re.compile(r"\[(E\d{3}(?:\s*,\s*E\d{3})*)\]")
 TECHNIQUE = re.compile(r"\bT\d{4}(?:\.\d{3})?\b")
 NUMBER = re.compile(r"(?<![\w.])\d{2,}(?:,\d{3})*(?![\w.])")
 SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z\[])")
+
+APPROVED = re.compile(r"\b(approved|authori[sz]ed|sanctioned|permitted)\b", re.I)
+HARMLESS = re.compile(
+    r"\b(harmless|benign|legitimate|safe|innocent|routine|false (alarm|positive)|"
+    r"no (threat|risk|danger|concern|cause for concern|(further )?action)|"
+    r"nothing to worry|not (an? )?(attack|threat|malicious|suspicious|dangerous|harmful)|"
+    r"(can|should|may) be (closed|ignored|dismissed))\b",
+    re.I,
+)
 
 
 @dataclass
@@ -56,14 +68,37 @@ def _values(sentence: str) -> list[str]:
     return values
 
 
+def _reassurance(
+    sentence: str, cited: list[str], verdict: str, findings: list[dict[str, Any]]
+) -> list[str]:
+    """Calming claims in a sentence that SentinelX's own assessment does not make."""
+    if verdict == "benign":
+        return []
+    problems = []
+    excused = {i for f in findings if f.get("benign_context") for i in f["evidence_ids"]}
+    approved, harmless = APPROVED.search(sentence), HARMLESS.search(sentence)
+    if approved and not excused & set(cited):
+        problems.append(f"says {approved[0]!r}, but no approved change was found")
+    if harmless:
+        problems.append(f"says {harmless[0]!r}, but the verdict is {verdict}")
+    return problems
+
+
+def verdict_line(verdict: str, severity: str) -> str:
+    """Goes before a summary written by a model, so the real verdict comes first."""
+    return f"SentinelX's verdict: {verdict}, severity {severity}. "
+
+
 def check(
     narrative: str,
     evidence: list[dict[str, Any]],
     techniques: list[str] | None = None,
     findings: list[dict[str, Any]] | None = None,
+    verdict: str | None = None,
 ) -> GroundingReport:
     """Check a narrative. Values may come from the cited evidence or from
-    SentinelX's own findings computed from that evidence (e.g. "840 MB")."""
+    SentinelX's own findings computed from that evidence (e.g. "840 MB").
+    Give the `verdict` for text a model wrote, to refuse unfounded reassurance."""
     by_id = {e["id"]: json.dumps(e, default=str).lower() for e in evidence}
     for f in findings or []:
         derived = (f["title"] + " " + f["detail"]).lower()
@@ -73,6 +108,10 @@ def check(
     known_techniques = set(techniques or [])
     sentences = [s.strip() for s in SENTENCE.split(narrative.strip()) if s.strip()]
     report = GroundingReport(sentences=len(sentences), supported=0)
+    empty = [s for s in sentences if not re.search(r"\w", CITATION.sub("", s))]
+    if len(empty) > len(sentences) / 2:
+        problem = "is mostly citations without a statement"
+        report.unsupported.append({"sentence": narrative.strip()[:200], "problems": [problem]})
     for sentence in sentences:
         cited = [i.strip() for group in CITATION.findall(sentence) for i in group.split(",")]
         problems = []
@@ -88,6 +127,8 @@ def check(
         for technique in TECHNIQUE.findall(CITATION.sub("", sentence)):
             if technique not in known_techniques:
                 problems.append(f"names {technique}, which the assessment did not map")
+        if verdict is not None:
+            problems += _reassurance(sentence, cited, verdict, findings or [])
         if problems:
             report.unsupported.append({"sentence": sentence, "problems": problems})
         else:
