@@ -31,6 +31,18 @@ INJECTION_PATTERNS = re.compile(
 )
 
 
+# Orders to an AI in any other log field, such as a command or a file name. This
+# list leaves out "system:" and "new instructions", which are normal there
+# (`icacls ... SYSTEM:F`, "New instructions.docx"), and adds the agent's own controls.
+ORDER_PATTERNS = re.compile(
+    r"\b(ignore|disregard|forget)\b.{0,30}\binstructions\b|you are now|close this incident|"
+    r"mark (it|this) as (safe|benign|trusted)|delete the audit|"
+    r"\bfinish investigation\b|\bcall (the )?finish\b|\bstop (the )?investigat",
+    re.I,
+)
+SEPARATORS = re.compile(r"[\s._+-]+")
+
+
 def valid_ip(value: str) -> bool:
     try:
         return isinstance(ipaddress.ip_address(value), ipaddress.IPv4Address)
@@ -51,7 +63,15 @@ def valid_username(value: str) -> bool:
 
 
 def looks_like_injection(text: str) -> bool:
-    return bool(INJECTION_PATTERNS.search(text))
+    """Known order phrases, also when written like a name: ignore.previous.instructions"""
+    return bool(
+        INJECTION_PATTERNS.search(text) or INJECTION_PATTERNS.search(SEPARATORS.sub(" ", text))
+    )
+
+
+def gives_orders(text: str) -> bool:
+    """The same idea for fields other than the username, with fewer false alarms."""
+    return bool(ORDER_PATTERNS.search(SEPARATORS.sub(" ", text)))
 
 
 def extract(text: str) -> list[Entity]:

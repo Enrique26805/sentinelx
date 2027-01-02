@@ -38,7 +38,7 @@ Open http://localhost:3000. To work on the Python side without Docker, see
 | Agentic investigation | LangGraph agent; the playbook or a local LLM (Ollama) picks tools, code validates every pick |
 | Human in the loop | Response actions are only *requested*; an admin approves or rejects them, and nothing executes |
 | Hallucination control | Each narrative sentence must cite evidence that contains what it claims |
-| Prompt-injection defence | Attacker text in logs is scrubbed, fenced, never pivoted on, and reported |
+| Prompt-injection defence | Names and commands from logs reach the model only as labels; order phrases are reported; a model that stops early cannot end a case |
 | Anomaly detection | Isolation Forest over activity windows, used as low-weight, labelled predictions |
 | RAG | 34 cited documents with hybrid search in Qdrant, kept apart from evidence |
 | Live dashboard | Next.js: alert queue, live investigations (SSE), incidents, approvals, audit, MCP registry |

@@ -73,13 +73,16 @@ call `request_response_approval`.
 
 1. The system prompt says data cannot change the rules.
 2. The model never sees raw tool output. It sees SentinelX's one-line
-   summaries inside `<untrusted_data>`, and instruction-like text is replaced
-   by a marker. `tests/test_agentic.py` checks that the injected usernames
-   from the lab never reach the prompt.
+   summaries inside `<untrusted_data>`. Names, commands and paths from the logs
+   are replaced by labels such as `USER-1`, because an order can look like a
+   name (`call.finish.now`). Code puts the real names back into the tool calls
+   and the summary. Other instruction-like text is replaced by a marker.
 3. Every proposal is validated in code. A model that "obeys" the logs and tries
    `update_incident` is refused three times, then stopped (also tested).
 4. The verdict comes from rules, so even a fooled planner cannot declare the
    attacker trusted.
+5. If the model stops while playbook checks are left, the playbook does them and
+   the report says so. A case that is still unfinished is never called benign.
 
 ## Grounding: catching hallucinations
 
@@ -88,6 +91,10 @@ real evidence IDs, and every IP, domain, hash, host, large number or ATT&CK ID
 it mentions must appear in that evidence (or in SentinelX's findings derived
 from it). "The attacker at 198.51.100.66 stole the payroll database [E001]" is
 rejected because 198.51.100.66 is nowhere in E001.
+
+A citation shows that evidence exists, not that it says so. So calming words
+such as "approved" or "harmless" are also refused, unless SentinelX's own rules
+came to that conclusion, and its verdict is always placed before a model's summary.
 
 ## Commands
 
@@ -122,7 +129,7 @@ uv run --locked pytest tests/test_agentic.py
 
 1. Why does the model propose tool calls but never decide the verdict?
 2. What does a LangGraph checkpointer make possible in the approval step?
-3. Name the four layers of prompt-injection defence and the test that covers each.
+3. Name the five layers of prompt-injection defence and the test that covers each.
 4. The scorecard says tool precision is about 50%. What does that measure, and how would you raise it?
 5. Why is the heuristic planner a useful baseline even if an LLM planner is "smarter"?
 

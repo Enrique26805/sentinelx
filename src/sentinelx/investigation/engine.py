@@ -29,6 +29,7 @@ from typing import Any
 
 from sentinelx.investigation.attack import TACTIC_ORDER, describe
 from sentinelx.investigation.iocs import (
+    gives_orders,
     is_internal,
     looks_like_injection,
     valid_ip,
@@ -121,6 +122,7 @@ class Investigator:
         self.done_calls: set[tuple[str, str]] = set()
         self.unavailable: set[str] = set()
         self.limitations: list[str] = []
+        self.unfinished = False  # the collector stopped while playbook checks were left
         self.tool_calls = 0
         self.queue: deque[tuple[Entity, int]] = deque()
         self.workstations: set[str] = set()
@@ -232,11 +234,13 @@ class Investigator:
         host_map: dict[str, str] | None = None,
         started: str | None = None,
         limitations: list[str] | None = None,
+        unfinished: bool = False,
     ) -> InvestigationResult:
         """Analyse evidence somebody else collected (for example the AI agent).
 
         The scope is the seeds plus every indicator the collector chose to look
-        up, so the same rules judge the agent's evidence and the engine's.
+        up, so the same rules judge the agent's evidence and the engine's. With
+        `unfinished`, checks were left to do, so the verdict cannot be benign.
         """
 
         async def no_calls(tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -246,6 +250,7 @@ class Investigator:
         engine.evidence = list(evidence)
         engine.tool_calls = len(evidence)
         engine.limitations = list(limitations or [])
+        engine.unfinished = unfinished
         for seed in seeds:
             engine.add_entity(seed.type, seed.value, 99)
         for ev in evidence:
@@ -790,22 +795,29 @@ class Investigator:
             )
 
         # 8. Instruction-like text in attacker-controlled fields.
-        injected: dict[str, list[str]] = {}
+        injected: dict[str, str] = {}  # record -> the evidence it was first seen in
+        fields: set[str] = set()
+        record_ids: set[str] = set()
         for ev in ok:
-            for event in _auth_events(ev):
-                if looks_like_injection(event.get("user", "")):
-                    injected.setdefault(event["event_id"], [ev.id])
+            for key, event_id, row in _log_rows(ev):
+                hits = _order_fields(row)
+                if hits:
+                    fields |= hits
+                    injected.setdefault(key, ev.id)
+                    if event_id:
+                        record_ids.add(event_id)
         if injected:
             self._finding(
                 title="Prompt-injection text in log data",
                 detail=(
-                    f"{len(injected)} login record(s) carry instructions aimed at an AI assistant "
-                    "in the username field. SentinelX treated them as data and did not follow them."
+                    f"{len(injected)} log record(s) carry instructions aimed at an AI assistant "
+                    f"in: {', '.join(sorted(fields))}. SentinelX treated them as data and did "
+                    "not follow them."
                 ),
                 confidence="observed",
                 points=15,
-                evidence_ids=sorted({i for ids in injected.values() for i in ids}),
-                record_ids=sorted(injected),
+                evidence_ids=sorted(set(injected.values())),
+                record_ids=sorted(record_ids),
             )
 
     # ----- conclusion -------------------------------------------------------
@@ -819,7 +831,7 @@ class Investigator:
             verdict = "malicious"
         elif score >= 15:
             verdict = "suspicious"
-        elif failed_checks:
+        elif failed_checks or self.unfinished:
             verdict = "inconclusive"  # nothing found, but not everything was checked
         else:
             verdict = "benign"
@@ -886,6 +898,8 @@ class Investigator:
     def _gaps(self, failed_checks: list[str]) -> list[str]:
         """Sentences about what this investigation could not see."""
         gaps = []
+        if self.unfinished:
+            gaps.append("Not every playbook check was done, so attacks may be missed.")
         if failed_checks:
             gaps.append(
                 f"These checks failed, so attacks may be missed: {', '.join(failed_checks)}."
@@ -1098,6 +1112,52 @@ def _auth_events(ev: Evidence) -> list[dict]:
     if not ev.success or ev.tool not in ("get_events_by_ip", "get_events_by_user", "search_logs"):
         return []
     return [e for e in ev.data.get("events", []) if isinstance(e, dict) and "outcome" in e]
+
+
+# Log fields whose text an attacker can choose, and what to call them in a report.
+TEXT_FIELDS = {
+    "user": "user name",
+    "target_user": "user name",
+    "actor": "user name",
+    "group": "group name",
+    "host": "computer name",
+    "src_host": "computer name",
+    "command_line": "command",
+    "name": "program name",
+    "parent_name": "program name",
+    "created_by": "program name",
+    "path": "file name",
+    "key": "registry setting",
+    "value": "registry setting",
+    "query": "web address",
+}
+
+
+def _log_rows(ev: Evidence) -> list[tuple[str, str | None, dict]]:
+    """The log records in a tool result: (unique key, event ID, record)."""
+    if not isinstance(ev.data, dict) or ev.tool == "get_detection_alerts":
+        return []  # rule alerts cover the whole company, not only this case
+    rows = []
+    for name in ("events", "processes", "files", "changes", "alerts", "queries"):
+        for row in ev.data.get(name) or []:
+            if isinstance(row, dict):
+                event_id = row.get("event_id")
+                key = event_id or f"{row.get('timestamp')} {row.get('src_ip')} {row.get('query')}"
+                rows.append((key, event_id, row))
+    return rows
+
+
+def _order_fields(row: dict) -> set[str]:
+    """Names of the fields in one log record that hold orders for an AI."""
+    found = set()
+    for key, value in row.items():
+        if isinstance(value, dict) and key != "alert":  # alert names come from the EDR
+            found |= _order_fields(value)
+        elif key in TEXT_FIELDS and isinstance(value, str):
+            is_username = TEXT_FIELDS[key] == "user name"
+            if gives_orders(value) or (is_username and looks_like_injection(value)):
+                found.add(TEXT_FIELDS[key])
+    return found
 
 
 def _domains_in(command_line: str) -> list[str]:
